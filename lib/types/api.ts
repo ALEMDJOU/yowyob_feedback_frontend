@@ -122,6 +122,12 @@ export interface MemberResponseDTO {
     member_pseudo: string;
     user_id: string;
     project_id: string;
+    /** Vrai si le membre a choisi son pseudo, faux pour une identité automatique (alias animal). */
+    custom_pseudo?: boolean;
+    /** Nom affiché sur ses feedbacks : pseudo choisi ou alias animal. */
+    display_name?: string;
+    /** Emoji de l'alias animal (absent pour un pseudo choisi). */
+    display_emoji?: string | null;
     user_firstname?: string;
     user_lastname?: string;
     user_email?: string;
@@ -244,4 +250,6 @@ export interface PageResponse<T> {
 export interface ApiError {
     message: string;
     status: number;
+    /** Erreurs par champ renvoyées par le backend (ErrorResponse.validation_errors). */
+    validation_errors?: Record<string, string>;
 }

@@ -10,23 +10,7 @@ interface EmojiPickerProps {
 
 export default function EmojiPicker({ onEmojiSelect, onClose }: EmojiPickerProps) {
     return (
-        <div
-            style={{
-                position: 'absolute',
-                bottom: '100%',
-                left: '0',
-                marginBottom: '10px',
-                background: 'white',
-                border: '1px solid #E5E7EB',
-                borderRadius: '12px',
-                padding: '10px',
-                boxShadow: '0 10px 25px rgba(0,0,0,0.1)',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, 1fr)',
-                gap: '8px',
-                zIndex: 9999
-            }}
-        >
+        <div className="absolute bottom-full left-0 z-[9999] mb-2.5 grid grid-cols-5 gap-2 rounded-xl border border-solid border-gray-200 bg-white p-2.5 shadow-[0_10px_25px_rgba(0,0,0,0.1)]">
             {POPULAR_EMOJIS.map((emoji) => (
                 <button
                     key={emoji}
@@ -34,17 +18,7 @@ export default function EmojiPicker({ onEmojiSelect, onClose }: EmojiPickerProps
                         e.preventDefault();
                         onEmojiSelect(emoji);
                     }}
-                    style={{
-                        background: 'none',
-                        border: 'none',
-                        fontSize: '1.5rem',
-                        cursor: 'pointer',
-                        padding: '5px',
-                        borderRadius: '8px',
-                        transition: 'background 0.2s'
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
+                    className="cursor-pointer rounded-lg border-none bg-transparent p-[5px] text-2xl transition-colors duration-200 hover:bg-gray-100"
                 >
                     {emoji}
                 </button>

@@ -1,11 +1,14 @@
 'use client';
 
+import { viewerContextService } from '@/lib/services/viewer-context.service';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { projectService } from '@/lib/services/project.service';
 import { useToast } from '@/components/ToastProvider';
+import SmartImage, { DEFAULT_AVATAR } from '@/components/SmartImage';
+import { cn } from '@/lib/ui';
 
 export default function CreateProjectPage() {
     const router = useRouter();
@@ -49,6 +52,7 @@ export default function CreateProjectPage() {
         }
         setSubmitting(true);
         try {
+            viewerContextService.invalidate();
             const created = await projectService.createProject({
                 project_name: formData.project_name,
                 description: formData.description,
@@ -75,199 +79,77 @@ export default function CreateProjectPage() {
     if (isCreated) {
         return (
             <>
-                <link rel="stylesheet" href="/feed.css" />
 
-                <div style={{
-                    maxWidth: '600px',
-                    margin: '0 auto',
-                    padding: '40px 20px'
-                }}>
-                    <div style={{
-                        background: 'white',
-                        borderRadius: '16px',
-                        padding: '40px',
-                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-                        border: '1px solid #E5E7EB',
-                        textAlign: 'center'
-                    }}>
-                        <div style={{
-                            width: '80px',
-                            height: '80px',
-                            margin: '0 auto 24px',
-                            background: '#10B981',
-                            borderRadius: '50%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                        }}>
-                            <i className="fas fa-check" style={{ fontSize: '2.5rem', color: 'white' }}></i>
+                <div className="max-w-150 mx-auto my-0 py-10 px-5">
+                    <div className="bg-white rounded-2xl p-10 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.1)] border border-solid border-[#E5E7EB] text-center">
+                        <div className="w-20 h-20 mt-0 mx-auto mb-6 bg-[#10B981] rounded-full flex items-center justify-center">
+                            <i className="fas fa-check text-[2.5rem] text-white"></i>
                         </div>
 
-                        <h1 style={{
-                            fontSize: '1.75rem',
-                            fontWeight: 700,
-                            color: '#1F2937',
-                            marginBottom: '12px'
-                        }}>
+                        <h1 className="text-[1.75rem] font-bold text-[#1F2937] mb-3">
                             Groupe créé avec succès !
                         </h1>
 
-                        <p style={{
-                            fontSize: '1rem',
-                            color: '#6B7280',
-                            marginBottom: '32px'
-                        }}>
+                        <p className="text-[1rem] text-[#6B7280] mb-8">
                             Votre groupe <strong>{createdProjectName}</strong> a été créé.
                         </p>
 
-                        <div style={{
-                            background: '#F9FAFB',
-                            border: '2px dashed #7C3AED',
-                            borderRadius: '12px',
-                            padding: '24px',
-                            marginBottom: '24px'
-                        }}>
+                        <div className="bg-[#F9FAFB] border-2 border-dashed border-[#7C3AED] rounded-xl p-6 mb-6">
                             {/* Lien d'invitation simplifié */}
                             {createdProjectName && createdCreatorId && (
-                                <div style={{
-                                    background: '#FFFFFF',
-                                    border: '1px solid #E5E7EB',
-                                    borderRadius: 8,
-                                    padding: '12px',
-                                    marginBottom: 16
-                                }}>
-                                    <div style={{ fontWeight: 700, marginBottom: 6, color: '#111827' }}>
+                                <div className="bg-white border border-solid border-[#E5E7EB] rounded-lg p-3 mb-4">
+                                    <div className="font-bold mb-1.5 text-[#111827]">
                                         Lien d'invitation (à partager)
                                     </div>
-                                    <div style={{
-                                        display: 'flex',
-                                        gap: 8,
-                                        alignItems: 'center',
-                                        flexWrap: 'wrap'
-                                    }}>
-                                        <code style={{
-                                            background: '#F3F4F6',
-                                            border: '1px solid #E5E7EB',
-                                            padding: '8px 10px',
-                                            borderRadius: 6,
-                                            fontSize: '0.85rem',
-                                            color: '#374151'
-                                        }}>
+                                    <div className="flex gap-2 items-center flex-wrap">
+                                        <code className="bg-[#F3F4F6] border border-solid border-[#E5E7EB] py-2 px-2.5 rounded-md text-[0.85rem] text-[#374151]">
                                             {`${typeof window !== 'undefined' ? window.location.origin : ''}/dashboard/project/join?project=${encodeURIComponent(createdProjectName)}&creator=${encodeURIComponent(createdCreatorId)}`}
                                         </code>
-                                        <button
+                                        <button className="py-2 px-3 bg-[#7C3AED] text-white border-none rounded-md font-semibold cursor-pointer"
                                             type="button"
                                             onClick={() => {
                                                 const link = `${window.location.origin}/dashboard/project/join?project=${encodeURIComponent(createdProjectName)}&creator=${encodeURIComponent(createdCreatorId)}`;
                                                 navigator.clipboard.writeText(link);
                                                 showToast('Lien d\'invitation copié.', "success");
                                             }}
-                                            style={{
-                                                padding: '8px 12px',
-                                                background: '#7C3AED',
-                                                color: '#fff',
-                                                border: 'none',
-                                                borderRadius: 6,
-                                                fontWeight: 600,
-                                                cursor: 'pointer'
-                                            }}
                                         >
                                             Copier le lien
                                         </button>
                                     </div>
-                                    <p style={{ color: '#6B7280', marginTop: 8, marginBottom: 0 }}>
+                                    <p className="text-[#6B7280] mt-2 mb-0">
                                         Le destinataire n'aura qu'à saisir <strong>le code</strong> et <strong>son pseudo</strong>.
                                     </p>
                                 </div>
                             )}
-                            <p style={{
-                                fontSize: '0.9rem',
-                                color: '#6B7280',
-                                marginBottom: '12px',
-                                fontWeight: 600
-                            }}>
+                            <p className="text-[0.9rem] text-[#6B7280] mb-3 font-semibold">
                                 Code d'adhésion au groupe
                             </p>
 
-                            <div style={{
-                                fontSize: '2rem',
-                                fontWeight: 700,
-                                color: '#7C3AED',
-                                fontFamily: 'monospace',
-                                letterSpacing: '4px',
-                                marginBottom: '16px'
-                            }}>
+                            <div className="text-[2rem] font-bold text-[#7C3AED] [font-family:monospace] tracking-[4px] mb-4">
                                 {generatedCode}
                             </div>
 
-                            <button
+                            <button className={cn("py-2.5 px-5 text-white border-none rounded-lg text-[0.9rem] font-semibold cursor-pointer transition-all duration-200 inline-flex items-center gap-2", copiedCode ? 'bg-[#10B981]' : 'bg-[#7C3AED]')}
                                 onClick={copyCode}
-                                style={{
-                                    padding: '10px 20px',
-                                    backgroundColor: copiedCode ? '#10B981' : '#7C3AED',
-                                    color: 'white',
-                                    border: 'none',
-                                    borderRadius: '8px',
-                                    fontSize: '0.9rem',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    transition: 'all 0.2s',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '8px'
-                                }}
                             >
                                 <i className={`fas ${copiedCode ? 'fa-check' : 'fa-copy'}`}></i>
                                 {copiedCode ? 'Code copié !' : 'Copier le code'}
                             </button>
 
-                            <p style={{
-                                fontSize: '0.85rem',
-                                color: '#9CA3AF',
-                                marginTop: '16px',
-                                lineHeight: 1.5
-                            }}>
+                            <p className="text-[0.85rem] text-[#9CA3AF] mt-4 leading-[1.5]">
                                 <i className="fas fa-info-circle"></i> Partagez ce code avec les personnes que vous souhaitez inviter dans ce groupe.
                             </p>
                         </div>
 
-                        <div style={{
-                            display: 'flex',
-                            gap: '12px',
-                            justifyContent: 'center',
-                            flexWrap: 'wrap'
-                        }}>
-                            <Link
+                        <div className="flex gap-3 justify-center flex-wrap">
+                            <Link className="py-3 px-6 bg-[#F3F4F6] text-[#1F2937] border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem] font-semibold no-underline transition-all duration-200 inline-block"
                                 href="/dashboard/project"
-                                style={{
-                                    padding: '12px 24px',
-                                    backgroundColor: '#F3F4F6',
-                                    color: '#1F2937',
-                                    border: '1px solid #E5E7EB',
-                                    borderRadius: '8px',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 600,
-                                    textDecoration: 'none',
-                                    transition: 'all 0.2s',
-                                    display: 'inline-block'
-                                }}
                             >
                                 Retour aux projets
                             </Link>
 
-                            <button
+                            <button className="py-3 px-6 bg-[#7C3AED] text-white border-none rounded-lg text-[0.95rem] font-semibold cursor-pointer transition-all duration-200"
                                 onClick={() => router.push(`/dashboard/project/${encodeURIComponent(createdProjectName)}`)}
-                                style={{
-                                    padding: '12px 24px',
-                                    backgroundColor: '#7C3AED',
-                                    color: 'white',
-                                    border: 'none',
-                                    borderRadius: '8px',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    transition: 'all 0.2s'
-                                }}
                             >
                                 Accéder au groupe
                             </button>
@@ -280,151 +162,84 @@ export default function CreateProjectPage() {
 
     return (
         <>
-            <link rel="stylesheet" href="/feed.css" />
 
-            <div style={{
-                maxWidth: '700px',
-                margin: '0 auto',
-                padding: '20px'
-            }}>
-                <Link
+            <div className="max-w-175 mx-auto my-0 p-5">
+                <Link className="inline-flex items-center gap-2 text-[#7C3AED] no-underline text-[0.95rem] font-semibold mb-6 [transition:color_0.2s]"
                     href="/dashboard/project"
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        color: '#7C3AED',
-                        textDecoration: 'none',
-                        fontSize: '0.95rem',
-                        fontWeight: 600,
-                        marginBottom: '24px',
-                        transition: 'color 0.2s'
-                    }}
                 >
                     <i className="fas fa-arrow-left"></i>
                     Retour aux projets
                 </Link>
 
-                <div style={{
-                    background: 'white',
-                    borderRadius: '12px',
-                    padding: '32px',
-                    boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1)',
-                    border: '1px solid #E5E7EB'
-                }}>
-                    <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: '#1F2937', marginBottom: '8px' }}>
+                <div className="bg-white rounded-xl p-8 shadow-[0_1px_3px_0_rgba(0,0,0,0.1)] border border-solid border-[#E5E7EB]">
+                    <h1 className="text-[1.75rem] font-bold text-[#1F2937] mb-2">
                         Créer un nouveau groupe
                     </h1>
-                    <p style={{ color: '#6B7280', fontSize: '0.95rem', marginBottom: '32px' }}>
+                    <p className="text-[#6B7280] text-[0.95rem] mb-8">
                         Remplissez les informations ci-dessous pour créer votre groupe de projet
                     </p>
 
                     <form onSubmit={handleSubmit}>
-                        <div style={{ marginBottom: '24px' }}>
-                            <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: '#1F2937', marginBottom: '8px' }}>
+                        <div className="mb-6">
+                            <label className="block text-[0.9rem] font-semibold text-[#1F2937] mb-2">
                                 Photo du groupe
                             </label>
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                                <div style={{
-                                    width: '100px',
-                                    height: '100px',
-                                    borderRadius: '12px',
-                                    border: '2px solid #E5E7EB',
-                                    overflow: 'hidden',
-                                    background: '#F3F4F6',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
-                                }}>
+                            <div className="flex items-center gap-5">
+                                <div className="w-25 h-25 rounded-xl border-2 border-solid border-[#E5E7EB] overflow-hidden bg-[#F3F4F6] flex items-center justify-center">
                                     {avatarPreview ? (
-                                        <img src={avatarPreview} alt="Aperçu" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        <SmartImage className="size-full object-cover" src={avatarPreview} alt="Aperçu" fill sizes="120px" />
                                     ) : (
-                                        <i className="fas fa-image" style={{ fontSize: '2rem', color: '#9CA3AF' }}></i>
+                                        <i className="fas fa-image text-[2rem] text-[#9CA3AF]"></i>
                                     )}
                                 </div>
 
-                                <label style={{
-                                    padding: '10px 20px',
-                                    backgroundColor: '#F3F4F6',
-                                    border: '1px solid #E5E7EB',
-                                    borderRadius: '8px',
-                                    color: '#1F2937',
-                                    fontSize: '0.9rem',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    display: 'inline-block'
-                                }}>
-                                    <i className="fas fa-upload" style={{ marginRight: '8px' }}></i>
+                                <label className="py-2.5 px-5 bg-[#F3F4F6] border border-solid border-[#E5E7EB] rounded-lg text-[#1F2937] text-[0.9rem] font-semibold cursor-pointer inline-block">
+                                    <i className="fas fa-upload mr-2"></i>
                                     Choisir une image
-                                    <input type="file" accept="image/*" onChange={handleImageChange} style={{ display: 'none' }} />
+                                    <input className="hidden" type="file" accept="image/*" onChange={handleImageChange} />
                                 </label>
                             </div>
                         </div>
 
-                        <div style={{ marginBottom: '24px' }}>
-                            <label htmlFor="name" style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: '#1F2937', marginBottom: '8px' }}>
-                                Nom du groupe <span style={{ color: '#EF4444' }}>*</span>
+                        <div className="mb-6">
+                            <label className="block text-[0.9rem] font-semibold text-[#1F2937] mb-2" htmlFor="name">
+                                Nom du groupe <span className="text-[#EF4444]">*</span>
                             </label>
-                            <input
+                            <input className="w-full py-3 px-4 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem]"
                                 type="text"
                                 id="name"
                                 value={formData.project_name}
                                 onChange={(e) => setFormData(prev => ({ ...prev, project_name: e.target.value }))}
                                 placeholder=""
                                 required
-                                style={{ width: '100%', padding: '12px 16px', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '0.95rem' }}
                             />
                         </div>
 
-                        <div style={{ marginBottom: '32px' }}>
-                            <label htmlFor="description" style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: '#1F2937', marginBottom: '8px' }}>
-                                Description <span style={{ color: '#EF4444' }}>*</span>
+                        <div className="mb-8">
+                            <label className="block text-[0.9rem] font-semibold text-[#1F2937] mb-2" htmlFor="description">
+                                Description <span className="text-[#EF4444]">*</span>
                             </label>
-                            <textarea
+                            <textarea className="w-full py-3 px-4 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem] resize-y"
                                 id="description"
                                 value={formData.description}
                                 onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                                 placeholder=""
                                 required
                                 rows={4}
-                                style={{ width: '100%', padding: '12px 16px', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '0.95rem', resize: 'vertical' }}
                             />
                         </div>
 
-                        <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-                            <Link
+                        <div className="flex gap-3 justify-end">
+                            <Link className="py-3 px-6 bg-[#F3F4F6] text-[#1F2937] border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem] font-semibold no-underline"
                                 href="/dashboard/project"
-                                style={{
-                                    padding: '12px 24px',
-                                    backgroundColor: '#F3F4F6',
-                                    color: '#1F2937',
-                                    border: '1px solid #E5E7EB',
-                                    borderRadius: '8px',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 600,
-                                    textDecoration: 'none'
-                                }}
                             >
                                 Annuler
                             </Link>
 
-                            <button
+                            <button className="py-3 px-6 text-white border-none rounded-lg text-[0.95rem] font-semibold inline-flex items-center gap-2 cursor-pointer bg-[#7C3AED] disabled:cursor-not-allowed disabled:bg-[#A78BFA]"
                                 type="submit"
                                 disabled={submitting || uploading}
-                                style={{
-                                    padding: '12px 24px',
-                                    backgroundColor: submitting || uploading ? '#A78BFA' : '#7C3AED',
-                                    color: 'white',
-                                    border: 'none',
-                                    borderRadius: '8px',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 600,
-                                    cursor: submitting || uploading ? 'not-allowed' : 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '8px'
-                                }}
                             >
                                 <i className="fas fa-plus-circle"></i>
                                 {submitting ? 'Création...' : (uploading ? 'Upload image...' : 'Créer le groupe')}

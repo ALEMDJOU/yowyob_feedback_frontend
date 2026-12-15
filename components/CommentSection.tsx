@@ -7,6 +7,7 @@ import { commentService } from '../lib/services/comment.service';
 import { CommentResponseDTO } from '../lib/types/api';
 import { userService } from '../lib/services/user.service';
 import EmojiPicker from './EmojiPicker';
+import { cn } from '@/lib/ui';
 
 
 interface CommentSectionProps {
@@ -137,42 +138,29 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
     };
 
     return (
-        <div style={{ backgroundColor: '#f9fafb', padding: '20px', borderTop: '1px solid #f3f4f6' }}>
+        <div className="bg-[#f9fafb] p-5 border-t border-solid border-t-[#f3f4f6]">
             {/* Input Section */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+            <div className="flex flex-col gap-2.5 mb-5">
                 {!currentUserPseudo && (
-                    <input
+                    <input className="w-full py-2.5 px-[15px] rounded-[10px] border border-solid border-[#e5e7eb] text-[0.9rem] outline-none max-w-50"
                         type="text"
                         value={pseudoInput}
                         onChange={(e) => setPseudoInput(e.target.value)}
                         placeholder="Votre pseudo / Nom"
-                        style={{
-                            width: '100%', padding: '10px 15px', borderRadius: '10px', border: '1px solid #e5e7eb',
-                            fontSize: '0.9rem', outline: 'none', maxWidth: '200px'
-                        }}
                     />
                 )}
-                <div style={{ display: 'flex', gap: '12px' }}>
-                    <div style={{ flex: 1, position: 'relative', display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <input
+                <div className="flex gap-3">
+                    <div className="flex-1 relative flex gap-2 items-center">
+                        <input className="flex-1 py-3 px-5 rounded-[14px] border border-solid border-[#e5e7eb] text-[0.9rem] outline-none shadow-[0_2px_4px_rgba(0,0,0,0.02)]"
                             type="text"
                             value={newCommentText}
                             onChange={(e) => setNewCommentText(e.target.value)}
                             placeholder="Votre avis sur ce projet..."
-                            style={{
-                                flex: 1, padding: '12px 20px', borderRadius: '14px', border: '1px solid #e5e7eb',
-                                fontSize: '0.9rem', outline: 'none', boxShadow: '0 2px 4px rgba(0,0,0,0.02)'
-                            }}
                             onKeyPress={(e) => e.key === 'Enter' && handleCreateComment()}
                         />
-                        <div style={{ position: 'relative' }}>
-                            <button
+                        <div className="relative">
+                            <button className="bg-transparent border-none text-[1.2rem] cursor-pointer p-[5px] rounded-lg text-[#6b7280]"
                                 onClick={() => setShowNewEmojiPicker(!showNewEmojiPicker)}
-                                style={{
-                                    background: 'none', border: 'none', fontSize: '1.2rem',
-                                    cursor: 'pointer', padding: '5px', borderRadius: '8px',
-                                    color: '#6b7280'
-                                }}
                             >
                                 <i className="far fa-smile"></i>
                             </button>
@@ -186,15 +174,9 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
                             )}
                         </div>
                     </div>
-                    <button
+                    <button className={cn("py-0 px-6 rounded-[14px] border-none text-white cursor-pointer font-bold transition-all duration-200", newCommentText.trim() ? 'bg-[#8a2be2]' : 'bg-[#d1d5db]', isSubmitting && 'opacity-70')}
                         onClick={handleCreateComment}
                         disabled={!newCommentText.trim() || isSubmitting}
-                        style={{
-                            padding: '0 24px', borderRadius: '14px', border: 'none',
-                            backgroundColor: newCommentText.trim() ? '#8a2be2' : '#d1d5db',
-                            color: 'white', cursor: 'pointer', fontWeight: '700', transition: '0.2s',
-                            opacity: isSubmitting ? 0.7 : 1
-                        }}
                     >
                         {isSubmitting ? '...' : 'Envoyer'}
                     </button>
@@ -202,63 +184,48 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
             </div>
 
             {/* Loading State */}
-            {loading && <div style={{ textAlign: 'center', color: '#9ca3af', fontSize: '0.9rem' }}>Chargement des commentaires...</div>}
+            {loading && <div className="text-center text-[#9ca3af] text-[0.9rem]">Chargement des commentaires...</div>}
 
             {/* Comments List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="flex flex-col gap-4">
                 <AnimatePresence>
                     {comments.map((comment) => (
-                        <motion.div
+                        <motion.div className="flex gap-3"
                             key={comment.comments_id}
                             initial={{ opacity: 0, x: -10 }}
                             animate={{ opacity: 1, x: 0 }}
                             exit={{ opacity: 0, height: 0 }}
-                            style={{ display: 'flex', gap: '12px' }}
                         >
                             {/* Avatar Placeholder based on Name */}
-                            <div style={{
-                                width: '36px', height: '36px', borderRadius: '50%',
-                                background: 'linear-gradient(135deg, #e9d5ff 0%, #d8b4fe 100%)',
-                                color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                fontWeight: 'bold', fontSize: '0.8rem', border: '2px solid #fff',
-                                boxShadow: '0 2px 5px rgba(0,0,0,0.1)', flexShrink: 0
-                            }}>
+                            <div className="w-9 h-9 rounded-full bg-[linear-gradient(135deg,#e9d5ff_0%,#d8b4fe_100%)] text-[#7c3aed] flex items-center justify-center font-bold text-[0.8rem] border-2 border-solid border-[#fff] shadow-[0_2px_5px_rgba(0,0,0,0.1)] shrink-0">
                                 {comment.commenter_name ? comment.commenter_name.substring(0, 2).toUpperCase() : '??'}
                             </div>
 
-                            <div style={{ flex: 1 }}>
-                                <div style={{ backgroundColor: '#fff', borderRadius: '0 16px 16px 16px', padding: '12px 16px', position: 'relative', border: '1px solid #f3f4f6' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                                        <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#111' }}>
+                            <div className="flex-1">
+                                <div className="bg-white rounded-[0_16px_16px_16px] py-3 px-4 relative border border-solid border-[#f3f4f6]">
+                                    <div className="flex justify-between items-center mb-1">
+                                        <span className="text-[0.85rem] font-extrabold text-[#111]">
                                             {comment.commenter_name}
                                         </span>
-                                        <span style={{ fontSize: '0.7rem', color: '#9ca3af' }}>
+                                        <span className="text-[0.7rem] text-[#9ca3af]">
                                             {new Date(comment.comments_date_time).toLocaleDateString()}
                                         </span>
                                     </div>
 
                                     {deletingCommentId === comment.comments_id ? (
                                         // Delete Confirmation Mode
-                                        <div style={{ padding: '8px 0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                            <p style={{ fontSize: '0.9rem', color: '#dc2626', fontWeight: '500', margin: 0 }}>
+                                        <div className="py-2 px-0 flex flex-col gap-2">
+                                            <p className="text-[0.9rem] text-[#dc2626] font-medium m-0">
                                                 Voulez-vous vraiment supprimer ce commentaire ?
                                             </p>
-                                            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '4px' }}>
-                                                <button
+                                            <div className="flex gap-3 justify-end mt-1">
+                                                <button className="text-[0.85rem] text-[#6b7280] bg-transparent border border-solid border-[#e5e7eb] py-1 px-3 rounded-md cursor-pointer"
                                                     onClick={() => setDeletingCommentId(null)}
-                                                    style={{
-                                                        fontSize: '0.85rem', color: '#6b7280', background: 'none', border: '1px solid #e5e7eb',
-                                                        padding: '4px 12px', borderRadius: '6px', cursor: 'pointer'
-                                                    }}
                                                 >
                                                     Annuler
                                                 </button>
-                                                <button
+                                                <button className="text-[0.85rem] text-white bg-[#ef4444] border-none py-1 px-3 rounded-md cursor-pointer font-semibold"
                                                     onClick={handleDeleteComment}
-                                                    style={{
-                                                        fontSize: '0.85rem', color: 'white', background: '#ef4444', border: 'none',
-                                                        padding: '4px 12px', borderRadius: '6px', cursor: 'pointer', fontWeight: '600'
-                                                    }}
                                                 >
                                                     Supprimer
                                                 </button>
@@ -266,21 +233,15 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
                                         </div>
                                     ) : editingCommentId === comment.comments_id ? (
                                         // Edit Mode
-                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                            <textarea
+                                        <div className="flex flex-col gap-2">
+                                            <textarea className="border border-solid w-full p-2 rounded-lg border-[#e5e7eb] text-[0.9rem]"
                                                 value={editContent}
                                                 onChange={(e) => setEditContent(e.target.value)}
-                                                style={{ width: '100%', padding: '8px', borderRadius: '8px', borderColor: '#e5e7eb', fontSize: '0.9rem' }}
                                             />
-                                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <div style={{ position: 'relative' }}>
-                                                    <button
+                                            <div className="flex gap-2 justify-between items-center">
+                                                <div className="relative">
+                                                    <button className="bg-transparent border-none text-[1.2rem] cursor-pointer p-[5px] rounded-lg text-[#6b7280]"
                                                         onClick={() => setShowEditEmojiPicker(!showEditEmojiPicker)}
-                                                        style={{
-                                                            background: 'none', border: 'none', fontSize: '1.2rem',
-                                                            cursor: 'pointer', padding: '5px', borderRadius: '8px',
-                                                            color: '#6b7280'
-                                                        }}
                                                     >
                                                         <i className="far fa-smile"></i>
                                                     </button>
@@ -293,15 +254,15 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
                                                         />
                                                     )}
                                                 </div>
-                                                <div style={{ display: 'flex', gap: '8px' }}>
-                                                    <button onClick={() => { setEditingCommentId(null); setShowEditEmojiPicker(false); }} style={{ fontSize: '0.8rem', color: '#6b7280', background: 'none', border: 'none', cursor: 'pointer' }}>Annuler</button>
-                                                    <button onClick={handleUpdateComment} style={{ fontSize: '0.8rem', color: '#8a2be2', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Enregistrer</button>
+                                                <div className="flex gap-2">
+                                                    <button className="text-[0.8rem] text-[#6b7280] bg-transparent border-none cursor-pointer" onClick={() => { setEditingCommentId(null); setShowEditEmojiPicker(false); }}>Annuler</button>
+                                                    <button className="text-[0.8rem] text-[#8a2be2] bg-transparent border-none cursor-pointer font-bold" onClick={handleUpdateComment}>Enregistrer</button>
                                                 </div>
                                             </div>
                                         </div>
                                     ) : (
                                         // Display Mode
-                                        <p style={{ fontSize: '0.9rem', color: '#374151', margin: 0, lineHeight: 1.5 }}>
+                                        <p className="text-[0.9rem] text-[#374151] m-0 leading-[1.5]">
                                             {comment.content}
                                         </p>
                                     )}
@@ -309,22 +270,16 @@ export default function CommentSection({ feedbackId, onCommentCountChange }: Com
 
                                 {/* Actions - Hide actions if editing or deleting */}
                                 {editingCommentId !== comment.comments_id && deletingCommentId !== comment.comments_id && (
-                                    <div style={{ display: 'flex', gap: '16px', marginTop: '6px', marginLeft: '8px', fontSize: '0.75rem', fontWeight: '600', color: '#6b7280' }}>
+                                    <div className="flex gap-4 mt-1.5 ml-2 text-[0.75rem] font-semibold text-[#6b7280]">
                                         {currentUserPseudo === comment.commenter_name && (
                                             <>
-                                                <button
+                                                <button className="bg-transparent border-none cursor-pointer text-[#6b7280] [transition:0.2s] hover:text-[#4b5563]"
                                                     onClick={() => { setEditingCommentId(comment.comments_id); setEditContent(comment.content); }}
-                                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280', transition: '0.2s' }}
-                                                    onMouseOver={(e) => e.currentTarget.style.color = '#4b5563'}
-                                                    onMouseOut={(e) => e.currentTarget.style.color = '#6b7280'}
                                                 >
                                                     Modifier
                                                 </button>
-                                                <button
+                                                <button className="bg-transparent border-none cursor-pointer text-[#ef4444] [transition:0.2s] hover:text-[#dc2626]"
                                                     onClick={() => setDeletingCommentId(comment.comments_id)}
-                                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', transition: '0.2s' }}
-                                                    onMouseOver={(e) => e.currentTarget.style.color = '#dc2626'}
-                                                    onMouseOut={(e) => e.currentTarget.style.color = '#ef4444'}
                                                 >
                                                     Supprimer
                                                 </button>

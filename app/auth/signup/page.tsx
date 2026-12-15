@@ -1,19 +1,20 @@
 "use client"
 import React, { useState, ChangeEvent } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { authService } from '@/lib/services';
 import { UserType, RegisterRequestDTO } from '@/lib/types/api';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
 import { useToast } from '@/components/ToastProvider';
+import { useTranslation } from '@/components/I18nProvider';
+import { AuthShell, Field, PasswordInput, SubmitButton, TextArea, TextInput } from '@/components/auth/AuthShell';
+import { cn } from '@/lib/ui';
 
 export default function SignupPage() {
     const router = useRouter();
+    const { t } = useTranslation();
     const [userType, setUserType] = useState<UserType>(UserType.PERSON);
     const [uploading, setUploading] = useState(false);
-    const [showPassword, setShowPassword] = useState(false);
     const [confirmPassword, setConfirmPassword] = useState('');
 
     const [formData, setFormData] = useState<Partial<RegisterRequestDTO>>({
@@ -62,29 +63,29 @@ export default function SignupPage() {
     const validateStep1 = () => {
         if (userType === UserType.PERSON) {
             if (!formData.user_firstname || !formData.user_lastname) {
-                showToast("Veuillez remplir votre nom et prénom.", "error");
+                showToast(t('auth.signup.errName'), "error");
                 return false;
             }
         } else {
             if (!formData.organization_name) {
-                showToast("Veuillez saisir le nom de l'organisation.", "error");
+                showToast(t('auth.signup.errOrgName'), "error");
                 return false;
             }
         }
 
         if (!formData.domain || !formData.contact || !formData.email) {
-            showToast("Veuillez remplir les informations de contact et le domaine d'activité.", "error");
+            showToast(t('auth.signup.errContact'), "error");
             return false;
         }
 
         if (!cameroonPhoneRegex.test(formData.contact || '')) {
-            showToast("Numéro de téléphone invalide (format 9 chiffres : 6XXXXXXXX).", "error");
+            showToast(t('auth.signup.errPhone'), "error");
             return false;
         }
 
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(formData.email || '')) {
-            showToast("Veuillez saisir une adresse email valide.", "error");
+            showToast(t('auth.signup.errEmail'), "error");
             return false;
         }
 
@@ -113,22 +114,22 @@ export default function SignupPage() {
 
         // Validations locales Step 2
         if (userType === UserType.PERSON && !formData.occupation) {
-            showToast("Veuillez renseigner votre profession.", "error");
+            showToast(t('auth.signup.errOccupation'), "error");
             return;
         }
 
         if (!formData.location || !formData.description) {
-            showToast("Veuillez renseigner votre localisation et une description.", "error");
+            showToast(t('auth.signup.errLocation'), "error");
             return;
         }
 
         if (!passwordRegex.test(formData.password || '')) {
-            showToast("Le mot de passe ne respecte pas toutes les consignes de sécurité.", "error");
+            showToast(t('auth.signup.errPasswordRules'), "error");
             return;
         }
 
         if (formData.password !== confirmPassword) {
-            showToast("Les mots de passe ne correspondent pas.", "error");
+            showToast(t('auth.errors.passwordMismatch'), "error");
             return;
         }
 
@@ -148,10 +149,10 @@ export default function SignupPage() {
             }
 
             await authService.register(finalData as RegisterRequestDTO);
-            showToast("Inscription réussie !", "success");
+            showToast(t('auth.signup.success'), "success");
             router.push('/dashboard/feed');
         } catch (err: any) {
-            showToast(err.message || 'Erreur lors de l\'inscription.', "error");
+            showToast(err.message || t('auth.signup.failed'), "error");
         } finally {
             setLoading(false);
         }
@@ -163,235 +164,235 @@ export default function SignupPage() {
             if (!e.target.files || e.target.files.length === 0) return;
             const file = e.target.files[0];
             const filePath = `profiles/${Date.now()}-${file.name}`;
+            const { supabase } = await import('@/lib/supabase'); // chargé à la demande
             const { error: uploadError } = await supabase.storage.from('yowyob_feedback').upload(filePath, file);
             if (uploadError) throw uploadError;
             const { data } = supabase.storage.from('yowyob_feedback').getPublicUrl(filePath);
             handleInputChange('user_logo', data.publicUrl);
-            showToast("Image téléchargée avec succès !", "success");
+            showToast(t('auth.signup.uploadOk'), "success");
         } catch (err: any) {
-            showToast("Erreur upload image: " + err.message, "error");
+            showToast(t('auth.signup.uploadFailed') + ' ' + err.message, "error");
         } finally {
             setUploading(false);
         }
     };
 
-    const Requirement = ({ met, text }: { met: boolean, text: string }) => (
-        <div style={{ color: met ? '#2E7D32' : '#9e9e9e', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px', transition: 'all 0.3s' }}>
-            <span>{met ? '●' : '○'}</span> {text}
-        </div>
-    );
+    const checks = [
+        { met: passwordMetadata.hasMinLength, text: t('auth.signup.ruleLength') },
+        { met: passwordMetadata.hasUpper, text: t('auth.signup.ruleUpper') },
+        { met: passwordMetadata.hasLower, text: t('auth.signup.ruleLower') },
+        { met: passwordMetadata.hasNumber, text: t('auth.signup.ruleNumber') },
+        { met: passwordMetadata.hasSpecial, text: t('auth.signup.ruleSpecial') },
+    ];
+    const score = checks.filter((c) => c.met).length;
+    const strength = score <= 2 ? { label: t('auth.signup.weak'), color: 'bg-red-500', text: 'text-red-600' }
+        : score <= 4 ? { label: t('auth.signup.medium'), color: 'bg-amber-500', text: 'text-amber-600' }
+            : { label: t('auth.signup.strong'), color: 'bg-emerald-500', text: 'text-emerald-600' };
+
+    const isPerson = userType === UserType.PERSON;
+    const steps = [t('auth.signup.step1'), t('auth.signup.step2')];
+
+    const selectType = (val: UserType) => {
+        setUserType(val);
+        handleInputChange('user_type', val);
+    };
 
     return (
-        <div className="auth-page" style={{ backgroundColor: '#f0f2f5', minHeight: '100vh', padding: '40px 20px' }}>
-            <motion.div initial="hidden" animate="visible" className="auth-card" style={{ maxWidth: '750px', margin: '0 auto', padding: '40px', boxShadow: '0 10px 30px rgba(0,0,0,0.08)', borderRadius: '16px', backgroundColor: '#fff' }}>
-                <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', marginBottom: '30px' }}>
-                    <Image src="/images/logo.jpg" alt="Logo" width={80} height={80} style={{ borderRadius: '50%' }} />
-                    <h2 style={{ color: '#6A1B9A', marginTop: '15px', fontWeight: '800' }}>{step === 1 ? "Identité et Contact" : "Profil et Sécurité"}</h2>
-                    <p style={{ color: '#888' }}>Étape {step} sur 2</p>
+        <AuthShell
+            wide
+            title={t('auth.registerTitle')}
+            subtitle={t('auth.registerMuted')}
+            footer={<>{t('auth.alreadyRegistered')}{' '}<Link href="/auth/login" className="font-bold text-primary-700 no-underline hover:underline">{t('auth.loginButton')}</Link></>}
+        >
+            {/* Étapes */}
+            <ol className="m-0 mb-8 flex list-none items-center gap-3 p-0" aria-label={t('auth.signup.progress', { step, total: 2 })}>
+                {steps.map((label, i) => {
+                    const n = i + 1;
+                    const done = step > n;
+                    const current = step === n;
+                    return (
+                        <React.Fragment key={label}>
+                            {i > 0 && <li aria-hidden="true" className={cn('h-0.5 flex-1 rounded-full transition-colors duration-300', step > i ? 'bg-primary-500' : 'bg-line')} />}
+                            <li className="flex items-center gap-2.5" aria-current={current ? 'step' : undefined}>
+                                <span className={cn('flex size-8 items-center justify-center rounded-full text-[0.85rem] font-bold transition-colors duration-300',
+                                    done ? 'bg-primary-600 text-white' : current ? 'bg-primary-100 text-primary-700 ring-2 ring-primary-500' : 'bg-gray-100 text-faint')}>
+                                    {done ? <i className="fas fa-check text-[0.75rem]" /> : n}
+                                </span>
+                                <span className={cn('text-[0.88rem] font-semibold max-sm:hidden', current || done ? 'text-strong' : 'text-faint')}>{label}</span>
+                            </li>
+                        </React.Fragment>
+                    );
+                })}
+            </ol>
 
-                    {/* Barre de progression */}
-                    <div style={{ width: '100%', height: '6px', backgroundColor: '#eee', borderRadius: '10px', marginTop: '15px', overflow: 'hidden' }}>
+            <form onSubmit={handleSignup}>
+                <AnimatePresence mode="wait">
+                    {step === 1 ? (
                         <motion.div
-                            initial={{ width: '50%' }}
-                            animate={{ width: step === 1 ? '50%' : '100%' }}
-                            transition={{ duration: 0.5 }}
-                            style={{ height: '100%', backgroundColor: '#6A1B9A' }}
-                        />
-                    </div>
-                </motion.div>
-
-                {/* Erreurs gérées par Toasts */}
-
-                <form onSubmit={handleSignup}>
-                    <AnimatePresence mode="wait">
-                        {step === 1 ? (
-                            <motion.div
-                                key="step1"
-                                variants={itemVariants}
-                                initial="hidden"
-                                animate="visible"
-                                exit="exit"
-                                transition={{ duration: 0.3 }}
-                                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}
-                            >
-                                <div style={{ gridColumn: 'span 2' }}>
-                                    <label style={{ display: 'block', marginBottom: '8px', fontWeight: '600' }}>Type de compte</label>
-                                    <select
-                                        className="auth-form-control"
-                                        style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '2px solid #eee' }}
-                                        value={userType}
-                                        onChange={(e) => {
-                                            const val = e.target.value as UserType;
-                                            setUserType(val);
-                                            handleInputChange('user_type', val);
-                                        }}
-                                    >
-                                        <option value={UserType.PERSON}>👤 Particulier</option>
-                                        <option value={UserType.ORGANIZATION}>🏢 Entreprise / Organisation</option>
-                                    </select>
+                            key="step1"
+                            variants={itemVariants}
+                            initial="hidden"
+                            animate="visible"
+                            exit="exit"
+                            transition={{ duration: 0.25 }}
+                            className="grid grid-cols-1 gap-5 sm:grid-cols-2"
+                        >
+                            {/* Type de compte */}
+                            <fieldset className="m-0 border-none p-0 sm:col-span-2">
+                                <legend className="mb-2 p-0 text-[0.85rem] font-semibold text-body">{t('auth.signup.accountType')}</legend>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {[
+                                        { value: UserType.PERSON, icon: 'fas fa-user', title: t('auth.signup.person'), desc: t('auth.signup.personDesc') },
+                                        { value: UserType.ORGANIZATION, icon: 'fas fa-building', title: t('auth.signup.organization'), desc: t('auth.signup.organizationDesc') },
+                                    ].map((o) => {
+                                        const active = userType === o.value;
+                                        return (
+                                            <button
+                                                key={o.value}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={active}
+                                                onClick={() => selectType(o.value)}
+                                                className={cn('flex cursor-pointer items-start gap-3 rounded-xl border border-solid bg-surface p-4 text-left transition-all duration-200',
+                                                    active ? 'border-primary-500 shadow-[0_0_0_4px_rgb(106_27_154/0.12)]' : 'border-line shadow-card hover:border-gray-300')}
+                                            >
+                                                <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', active ? 'bg-primary-600 text-white' : 'bg-gray-100 text-muted')}>
+                                                    <i className={o.icon} aria-hidden="true" />
+                                                </span>
+                                                <span className="min-w-0">
+                                                    <span className="block text-[0.92rem] font-bold text-strong">{o.title}</span>
+                                                    <span className="block text-[0.78rem] leading-snug text-muted max-sm:hidden">{o.desc}</span>
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
+                            </fieldset>
 
-                                {userType === UserType.PERSON ? (
-                                    <>
-                                        <div>
-                                            <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Prénom</label>
-                                            <input type="text" className="auth-form-control" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('user_firstname', e.target.value)} value={formData.user_firstname || ''} required />
-                                        </div>
-                                        <div>
-                                            <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Nom</label>
-                                            <input type="text" className="auth-form-control" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('user_lastname', e.target.value)} value={formData.user_lastname || ''} required />
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div style={{ gridColumn: 'span 2' }}>
-                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Nom de l'organisation</label>
-                                        <input
-                                            type="text"
-                                            className="auth-form-control"
-                                            placeholder="Ex: Yowyob Sarl"
-                                            style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }}
-                                            onChange={(e) => handleInputChange('organization_name', e.target.value)}
-                                            value={formData.organization_name || ''}
-                                            required
-                                        />
-                                    </div>
-                                )}
+                            {isPerson ? (
+                                <>
+                                    <Field label={t('auth.signup.firstname')} htmlFor="firstname">
+                                        <TextInput id="firstname" icon="far fa-user" autoComplete="given-name" onChange={(e) => handleInputChange('user_firstname', e.target.value)} value={formData.user_firstname || ''} required />
+                                    </Field>
+                                    <Field label={t('auth.signup.lastname')} htmlFor="lastname">
+                                        <TextInput id="lastname" icon="far fa-user" autoComplete="family-name" onChange={(e) => handleInputChange('user_lastname', e.target.value)} value={formData.user_lastname || ''} required />
+                                    </Field>
+                                </>
+                            ) : (
+                                <Field label={t('auth.signup.orgName')} htmlFor="orgname" className="sm:col-span-2">
+                                    <TextInput id="orgname" icon="far fa-building" autoComplete="organization" placeholder={t('auth.signup.orgNamePlaceholder')} onChange={(e) => handleInputChange('organization_name', e.target.value)} value={formData.organization_name || ''} required />
+                                </Field>
+                            )}
 
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>🌐</span> Domaine d'activité
-                                    </label>
-                                    <input type="text" className="auth-form-control" placeholder="Ex: Informatique, Commerce..." style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('domain', e.target.value)} value={formData.domain || ''} required />
-                                </div>
+                            <Field label={t('auth.signup.domain')} htmlFor="domain">
+                                <TextInput id="domain" icon="fas fa-briefcase" placeholder={t('auth.signup.domainPlaceholder')} onChange={(e) => handleInputChange('domain', e.target.value)} value={formData.domain || ''} required />
+                            </Field>
+                            <Field label={t('auth.signup.email')} htmlFor="email">
+                                <TextInput id="email" type="email" icon="far fa-envelope" autoComplete="email" placeholder={t('auth.identifierPlaceholder')} onChange={(e) => handleInputChange('email', e.target.value)} value={formData.email || ''} required />
+                            </Field>
+                            <Field label={t('auth.signup.phone')} htmlFor="phone" hint={t('auth.signup.phoneHint')} className="sm:col-span-2">
+                                <TextInput id="phone" type="tel" inputMode="numeric" icon="fas fa-phone" autoComplete="tel-national" placeholder="6XXXXXXXX" maxLength={9} onChange={(e) => handleInputChange('contact', e.target.value.replace(/\D/g, ''))} value={formData.contact || ''} required />
+                            </Field>
 
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>📧</span> Email
-                                    </label>
-                                    <input type="email" className="auth-form-control" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('email', e.target.value)} value={formData.email || ''} required />
-                                </div>
+                            <div className="sm:col-span-2">
+                                <SubmitButton type="button" onClick={nextStep}>
+                                    {t('auth.signup.next')} <i className="fas fa-arrow-right text-[0.85rem]" aria-hidden="true" />
+                                </SubmitButton>
+                            </div>
+                        </motion.div>
+                    ) : (
+                        <motion.div
+                            key="step2"
+                            variants={itemVariants}
+                            initial="hidden"
+                            animate="visible"
+                            exit="exit"
+                            transition={{ duration: 0.25 }}
+                            className="grid grid-cols-1 gap-5 sm:grid-cols-2"
+                        >
+                            {isPerson && (
+                                <Field label={t('auth.signup.occupation')} htmlFor="occupation" className="sm:col-span-2">
+                                    <TextInput id="occupation" icon="fas fa-graduation-cap" autoComplete="organization-title" placeholder={t('auth.signup.occupationPlaceholder')} onChange={(e) => handleInputChange('occupation', e.target.value)} value={formData.occupation || ''} required />
+                                </Field>
+                            )}
 
-                                <div style={{ gridColumn: 'span 2' }}>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>📞</span> Téléphone (Cameroun)
-                                    </label>
-                                    <input type="text" className="auth-form-control" placeholder="6XXXXXXXX" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('contact', e.target.value)} value={formData.contact || ''} required />
-                                </div>
+                            <Field label={t('auth.signup.location')} htmlFor="location" className="sm:col-span-2">
+                                <TextInput id="location" icon="fas fa-location-dot" autoComplete="address-level2" placeholder={t('auth.signup.locationPlaceholder')} onChange={(e) => handleInputChange('location', e.target.value)} value={formData.location || ''} required />
+                            </Field>
 
-                                <div style={{ gridColumn: 'span 2', marginTop: '10px' }}>
-                                    <button
-                                        type="button"
-                                        onClick={nextStep}
-                                        style={{ width: '100%', padding: '16px', backgroundColor: '#6A1B9A', color: 'white', border: 'none', borderRadius: '10px', cursor: 'pointer', fontWeight: 'bold' }}
-                                    >
-                                        Suivant
-                                    </button>
-                                </div>
-                            </motion.div>
-                        ) : (
-                            <motion.div
-                                key="step2"
-                                variants={itemVariants}
-                                initial="hidden"
-                                animate="visible"
-                                exit="exit"
-                                transition={{ duration: 0.3 }}
-                                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}
-                            >
-                                {userType === UserType.PERSON && (
-                                    <div style={{ gridColumn: 'span 2' }}>
-                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Occupation / Profession</label>
-                                        <input type="text" className="auth-form-control" placeholder="Ex: Étudiant, Développeur..." style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('occupation', e.target.value)} value={formData.occupation || ''} required />
-                                    </div>
-                                )}
+                            <Field label={t('auth.signup.description')} htmlFor="description" className="sm:col-span-2">
+                                <TextArea id="description" rows={3} placeholder={t('auth.signup.descriptionPlaceholder')} onChange={(e) => handleInputChange('description', e.target.value)} value={formData.description || ''} required />
+                            </Field>
 
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>📍</span> Localisation
-                                    </label>
-                                    <input type="text" className="auth-form-control" placeholder="Ex: Douala, Cameroun" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('location', e.target.value)} value={formData.location || ''} required />
-                                </div>
-
-                                <div>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>📝</span> Description
-                                    </label>
-                                    <textarea className="auth-form-control" rows={2} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} placeholder="Décrivez brièvement l'activité..." onChange={(e) => handleInputChange('description', e.target.value)} value={formData.description || ''} required />
-                                </div>
-
-                                <div style={{ gridColumn: 'span 2' }}>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', color: '#6A1B9A' }}>
-                                        <span style={{ color: '#6A1B9A' }}>🖼️</span> Logo ou Photo
-                                    </label>
-                                    <input type="file" accept="image/*" onChange={handleImageUpload} style={{ width: '100%', padding: '10px', backgroundColor: '#f9f9f9', borderRadius: '8px', border: '1px dashed #ccc' }} />
-                                    {formData.user_logo && <p style={{ fontSize: '0.8rem', color: '#2E7D32', marginTop: '5px' }}>✓ Image chargée</p>}
-                                </div>
-
-                                <div style={{ gridColumn: 'span 2' }}>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Mot de passe</label>
-                                    <div style={{ position: 'relative' }}>
-                                        <input type={showPassword ? "text" : "password"} className="auth-form-control" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} onChange={(e) => handleInputChange('password', e.target.value)} required />
-                                        <span onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', cursor: 'pointer', display: 'inline-flex' }}>
-                                            {showPassword ? (
-                                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" stroke="#6A1B9A" strokeWidth="2" fill="none" />
-                                                    <circle cx="12" cy="12" r="3" fill="#6A1B9A" />
-                                                </svg>
-                                            ) : (
-                                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" stroke="#6A1B9A" strokeWidth="2" fill="none" />
-                                                    <circle cx="12" cy="12" r="3" fill="#6A1B9A" />
-                                                    <path d="M4 4l16 16" stroke="#6A1B9A" strokeWidth="2" />
-                                                </svg>
-                                            )}
+                            {/* Photo / logo */}
+                            <Field label={isPerson ? t('auth.signup.photo') : t('auth.signup.logo')} htmlFor="logo" className="sm:col-span-2">
+                                <label htmlFor="logo" className={cn('flex cursor-pointer items-center gap-4 rounded-xl border border-dashed bg-surface p-4 transition-colors duration-200',
+                                    formData.user_logo ? 'border-emerald-300 bg-emerald-50/50' : 'border-gray-300 hover:border-primary-400 hover:bg-primary-50/40')}>
+                                    {formData.user_logo ? (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img src={formData.user_logo} alt="" className="size-12 rounded-full object-cover" />
+                                    ) : (
+                                        <span className="flex size-12 items-center justify-center rounded-full bg-primary-50 text-primary-600">
+                                            <i className={uploading ? 'fas fa-spinner animate-spin' : 'fas fa-cloud-arrow-up'} aria-hidden="true" />
                                         </span>
-                                    </div>
-                                    <div style={{ marginTop: '8px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', backgroundColor: '#f9f9f9', padding: '8px', borderRadius: '6px' }}>
-                                        <Requirement met={passwordMetadata.hasMinLength} text="8+ caractères" />
-                                        <Requirement met={passwordMetadata.hasUpper} text="Majuscule" />
-                                        <Requirement met={passwordMetadata.hasLower} text="Minuscule" />
-                                        <Requirement met={passwordMetadata.hasNumber} text="Chiffre" />
-                                        <Requirement met={passwordMetadata.hasSpecial} text="Spécial (@$!%*?&)" />
-                                    </div>
-                                </div>
-
-                                <div style={{ gridColumn: 'span 2' }}>
-                                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600' }}>Confirmation</label>
-                                    <input type={showPassword ? "text" : "password"} className="auth-form-control" style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid #ddd' }} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
-                                    {confirmPassword && (
-                                        <div style={{ fontSize: '0.75rem', marginTop: '4px', color: formData.password === confirmPassword ? '#2E7D32' : '#D32F2F' }}>
-                                            {formData.password === confirmPassword ? '✓ Les mots de passe correspondent' : '✗ Les mots de passe diffèrent'}
-                                        </div>
                                     )}
-                                </div>
+                                    <span className="min-w-0">
+                                        <span className="block text-[0.9rem] font-semibold text-strong">
+                                            {uploading ? t('auth.signup.uploading') : formData.user_logo ? t('auth.signup.imageReady') : t('auth.signup.chooseImage')}
+                                        </span>
+                                        <span className="block text-[0.78rem] text-muted">{t('auth.signup.imageHint')}</span>
+                                    </span>
+                                </label>
+                                <input id="logo" type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
+                            </Field>
 
-                                <div style={{ gridColumn: 'span 2', display: 'flex', gap: '15px' }}>
-                                    <button
-                                        type="button"
-                                        onClick={prevStep}
-                                        style={{ flex: 1, padding: '16px', backgroundColor: '#f0f2f5', color: '#666', border: 'none', borderRadius: '10px', cursor: 'pointer', fontWeight: 'bold' }}
-                                    >
-                                        Retour
-                                    </button>
-                                    <motion.button
-                                        whileHover={{ scale: 1.02 }}
-                                        whileTap={{ scale: 0.98 }}
-                                        type="submit"
-                                        style={{ flex: 2, padding: '16px', backgroundColor: '#6A1B9A', color: 'white', border: 'none', borderRadius: '10px', cursor: 'pointer', fontWeight: 'bold' }}
-                                        disabled={loading || uploading}
-                                    >
-                                        {loading ? '🚀 Traitement...' : 'S\'inscrire'}
-                                    </motion.button>
+                            <Field label={t('auth.password')} htmlFor="password" className="sm:col-span-2">
+                                <PasswordInput id="password" autoComplete="new-password" value={formData.password || ''} onChange={(e) => handleInputChange('password', e.target.value)} required />
+                                {/* Jauge de robustesse */}
+                                <div className="mt-1 flex items-center gap-3">
+                                    <div className="grid flex-1 grid-cols-5 gap-1">
+                                        {[0, 1, 2, 3, 4].map((i) => (
+                                            <span key={i} className={cn('h-1.5 rounded-full transition-colors duration-300', i < score ? strength.color : 'bg-gray-200')} />
+                                        ))}
+                                    </div>
+                                    {score > 0 && <span className={cn('text-[0.78rem] font-semibold', strength.text)}>{strength.label}</span>}
                                 </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-                </form>
+                                <ul className="m-0 mt-1 grid list-none grid-cols-2 gap-x-4 gap-y-1 p-0 sm:grid-cols-3">
+                                    {checks.map((c) => (
+                                        <li key={c.text} className={cn('flex items-center gap-1.5 text-[0.78rem] transition-colors', c.met ? 'text-emerald-600' : 'text-faint')}>
+                                            <i className={c.met ? 'fas fa-circle-check' : 'far fa-circle'} aria-hidden="true" /> {c.text}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Field>
 
-                <div style={{ marginTop: '25px', textAlign: 'center', color: '#666' }}>
-                    Déjà inscrit ? <Link href="/auth/login" style={{ color: '#6A1B9A', fontWeight: '800', textDecoration: 'none' }}>Connexion</Link>
-                </div>
-            </motion.div>
-        </div>
+                            <Field
+                                label={t('auth.signup.confirm')}
+                                htmlFor="confirm"
+                                className="sm:col-span-2"
+                                error={confirmPassword && formData.password !== confirmPassword ? t('auth.errors.passwordMismatch') : undefined}
+                                hint={confirmPassword && formData.password === confirmPassword
+                                    ? <span className="text-emerald-600"><i className="fas fa-check" /> {t('auth.signup.passwordsMatch')}</span> : undefined}
+                            >
+                                <PasswordInput id="confirm" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                            </Field>
+
+                            <div className="flex gap-3 sm:col-span-2">
+                                <button
+                                    type="button"
+                                    onClick={prevStep}
+                                    className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-solid border-line bg-surface font-bold text-body shadow-card hover:border-gray-300"
+                                >
+                                    <i className="fas fa-arrow-left text-[0.85rem]" aria-hidden="true" /> {t('auth.back')}
+                                </button>
+                                <SubmitButton className="flex-[2]" loading={loading} loadingLabel={t('auth.signup.creating')} disabled={uploading}>
+                                    {t('auth.registerButton')}
+                                </SubmitButton>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </form>
+        </AuthShell>
     );
 }

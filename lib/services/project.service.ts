@@ -1,5 +1,4 @@
 import { apiClient } from '../api-client';
-import { supabase } from '@/lib/supabase';
 
 export interface CreateProjectRequestDTO {
   project_name: string;
@@ -11,7 +10,8 @@ export interface JoinProjectRequestDTO {
   projectName: string;
   creatorId: string;
   code: string;
-  memberPseudo: string;
+  /** Vide = identité automatique anonyme attribuée par le serveur. */
+  memberPseudo?: string;
 }
 
 export interface ProjectResponseDTO {
@@ -30,6 +30,12 @@ export interface MemberResponseDTO {
   member_pseudo: string;
   user_id: string;
   project_id: string;
+  /** Vrai si le membre a choisi son pseudo, faux pour une identité automatique (alias animal). */
+  custom_pseudo?: boolean;
+  /** Nom affiché sur ses feedbacks : pseudo choisi ou alias animal. */
+  display_name?: string;
+  /** Emoji de l'alias animal (absent pour un pseudo choisi). */
+  display_emoji?: string | null;
   user_firstname?: string;
   user_lastname?: string;
   user_email?: string;
@@ -96,11 +102,13 @@ export const projectService = {
   // Rejoindre un projet
   joinProject: async (payload: JoinProjectRequestDTO): Promise<MemberResponseDTO> => {
     const { projectName, creatorId, code, memberPseudo } = payload;
-    const endpoint = `/projects/${encodeURIComponent(projectName)}/members/join?creatorId=${encodeURIComponent(creatorId)}&code=${encodeURIComponent(code)}&memberPseudo=${encodeURIComponent(memberPseudo)}`;
+    // Sans pseudo, le serveur attribue une identité automatique anonyme (alias animal)
+    const pseudoParam = memberPseudo?.trim() ? `&memberPseudo=${encodeURIComponent(memberPseudo.trim())}` : '';
+    const endpoint = `/projects/${encodeURIComponent(projectName)}/members/join?creatorId=${encodeURIComponent(creatorId)}&code=${encodeURIComponent(code)}${pseudoParam}`;
     const result = await apiClient.post<MemberResponseDTO>(endpoint, {});
 
     if (typeof window !== 'undefined' && result.project_id && result.user_id) {
-      localStorage.setItem(`yy_pseudo_${result.project_id}_${result.user_id}`, memberPseudo);
+      localStorage.setItem(`yy_pseudo_${result.project_id}_${result.user_id}`, result.member_pseudo);
     }
 
     return result;

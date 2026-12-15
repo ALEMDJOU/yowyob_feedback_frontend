@@ -1,11 +1,13 @@
 'use client';
 
+import { viewerContextService } from '@/lib/services/viewer-context.service';
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { projectService, JoinProjectRequestDTO } from '@/lib/services/project.service';
 import { useToast } from '@/components/ToastProvider';
 import { useTranslation } from '@/components/I18nProvider';
+import { cn } from '@/lib/ui';
 
 function JoinProjectForm() {
   const router = useRouter();
@@ -19,6 +21,8 @@ function JoinProjectForm() {
   const [creatorId, setCreatorId] = useState('');
   const [code, setCode] = useState('');
   const [memberPseudo, setMemberPseudo] = useState('');
+  // « auto » : alias animal anonyme attribué par le serveur ; « custom » : pseudo choisi
+  const [pseudoMode, setPseudoMode] = useState<'auto' | 'custom'>('auto');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -34,7 +38,7 @@ function JoinProjectForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!projectName.trim() || !creatorId.trim() || !memberPseudo.trim() || !code.trim()) {
+    if (!projectName.trim() || !creatorId.trim() || !code.trim() || (pseudoMode === 'custom' && !memberPseudo.trim())) {
       showToast('Veuillez remplir tous les champs.', "error");
       return;
     }
@@ -55,8 +59,9 @@ function JoinProjectForm() {
         projectName: projectName.trim(),
         creatorId: creatorId.trim(),
         code: code.trim().toUpperCase(),
-        memberPseudo: memberPseudo.trim(),
+        memberPseudo: pseudoMode === 'custom' ? memberPseudo.trim() : undefined,
       };
+      viewerContextService.invalidate();
       await projectService.joinProject(payload);
 
       showToast("Vous avez rejoint le projet !", "success");
@@ -79,124 +84,122 @@ function JoinProjectForm() {
 
   return (
     <>
-      <link rel="stylesheet" href="/feed.css" />
 
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: 20 }}>
-        <Link
+      <div className="max-w-180 mx-auto my-0 p-5">
+        <Link className="inline-flex items-center gap-2 text-[#7C3AED] no-underline text-[0.95rem] font-semibold mb-6"
           href="/dashboard/project"
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: 8,
-            color: '#7C3AED', textDecoration: 'none', fontSize: '0.95rem',
-            fontWeight: 600, marginBottom: 24
-          }}
         >
           <i className="fas fa-arrow-left"></i>
           Retour aux projets
         </Link>
 
-        <div style={{
-          background: '#fff', borderRadius: 12, padding: 24,
-          boxShadow: '0 1px 3px rgba(0,0,0,0.1)', border: '1px solid #E5E7EB'
-        }}>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#111827', margin: '0 0 8px' }}>
+        <div className="bg-white rounded-xl p-6 shadow-[0_1px_3px_rgba(0,0,0,0.1)] border border-solid border-[#E5E7EB]">
+          <h1 className="text-[1.5rem] font-bold text-[#111827] mt-0 mx-0 mb-2">
             Rejoindre un projet par code
           </h1>
-          <p style={{ color: '#6B7280', marginBottom: 20 }}>
+          <p className="text-[#6B7280] mb-5">
             Entrez le nom du projet, le code du créateur, le code à 6 caractères et votre pseudo.
           </p>
 
           {/* Erreurs gérées par Toasts */}
 
           <form onSubmit={handleSubmit}>
-            <div style={{ display: 'grid', gap: 16 }}>
+            <div className="grid gap-4">
               {hasPreset && (
-                <div style={{ background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 8, padding: '10px 12px' }}>
-                  <div style={{ fontWeight: 600, color: '#111827' }}>Projet ciblé</div>
-                  <div style={{ color: '#6B7280' }}>
+                <div className="bg-[#F9FAFB] border border-solid border-[#E5E7EB] rounded-lg py-2.5 px-3">
+                  <div className="font-semibold text-[#111827]">Projet ciblé</div>
+                  <div className="text-[#6B7280]">
                     {projectName} • Créateur: {creatorId ? `${creatorId.slice(0, 8)}…` : ''}
                   </div>
                 </div>
               )}
 
-              <div style={{ display: hasPreset ? 'none' : 'block' }}>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Nom du projet</label>
-                <input
+              <div className={cn(hasPreset && 'hidden')}>
+                <label className="block font-semibold mb-1.5">Nom du projet</label>
+                <input className="w-full py-2.5 px-3 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem]"
                   type="text"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
                   placeholder=""
-                  style={{
-                    width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
-                    borderRadius: 8, fontSize: '0.95rem'
-                  }}
                   required={!hasPreset}
                 />
               </div>
 
-              <div style={{ display: hasPreset ? 'none' : 'block' }}>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Code du créateur</label>
-                <input
+              <div className={cn(hasPreset && 'hidden')}>
+                <label className="block font-semibold mb-1.5">Code du créateur</label>
+                <input className="w-full py-2.5 px-3 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem]"
                   type="text"
                   value={creatorId}
                   onChange={(e) => setCreatorId(e.target.value)}
                   placeholder=""
-                  style={{
-                    width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
-                    borderRadius: 8, fontSize: '0.95rem'
-                  }}
                   required={!hasPreset}
                 />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>{t('joinProject.codeLabel')}</label>
-                <input
+                <label className="block font-semibold mb-1.5">{t('joinProject.codeLabel')}</label>
+                <input className="w-full py-2.5 px-3 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem] tracking-[2px] uppercase"
                   type="text"
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   placeholder=""
                   maxLength={6}
-                  style={{
-                    width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
-                    borderRadius: 8, fontSize: '0.95rem', letterSpacing: 2, textTransform: 'uppercase'
-                  }}
                   required
                 />
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Votre pseudo</label>
-                <input
-                  type="text"
-                  value={memberPseudo}
-                  onChange={(e) => setMemberPseudo(e.target.value)}
-                  placeholder=""
-                  style={{
-                    width: '100%', padding: '10px 12px', border: '1px solid #E5E7EB',
-                    borderRadius: 8, fontSize: '0.95rem'
-                  }}
-                  required
-                />
-              </div>
+              <fieldset className="m-0 border-none p-0">
+                <legend className="mb-1.5 p-0 font-semibold">Votre identité dans ce projet</legend>
+                <p className="m-0 mb-3 text-[0.85rem] text-[#6B7280]">
+                  Vos feedbacks sont anonymes : votre nom et votre photo ne sont jamais affichés.
+                </p>
+                <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1" role="radiogroup">
+                  {([
+                    { value: 'auto', icon: '🦊', title: 'Automatique', desc: 'Un animal anonyme vous est attribué (ex. « Renard Calme »). Recommandé.' },
+                    { value: 'custom', icon: '✏️', title: 'Je choisis mon pseudo', desc: 'Il sera affiché sur vos feedbacks : évitez votre vrai nom.' },
+                  ] as const).map((o) => {
+                    const active = pseudoMode === o.value;
+                    return (
+                      <button
+                        key={o.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setPseudoMode(o.value)}
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border border-solid bg-white p-3.5 text-left transition-all duration-200 ${active ? 'border-brand shadow-[0_0_0_4px_rgba(106,27,154,0.12)]' : 'border-[#E5E7EB] hover:border-[#D1D5DB]'}`}
+                      >
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-[1.15rem] ${active ? 'bg-brand-soft' : 'bg-[#F3F4F6]'}`} aria-hidden="true">{o.icon}</span>
+                        <span>
+                          <span className="block text-[0.92rem] font-bold text-[#111827]">{o.title}</span>
+                          <span className="block text-[0.78rem] leading-snug text-[#6B7280]">{o.desc}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {pseudoMode === 'custom' && (
+                  <input className="mt-3 w-full py-2.5 px-3 border border-solid border-[#E5E7EB] rounded-lg text-[0.95rem]"
+                    type="text"
+                    value={memberPseudo}
+                    onChange={(e) => setMemberPseudo(e.target.value)}
+                    placeholder="Ex. : Étoile du Nord"
+                    aria-label="Votre pseudo"
+                    maxLength={50}
+                    autoFocus
+                    required
+                  />
+                )}
+              </fieldset>
 
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 8 }}>
-                <Link
+              <div className="flex gap-3 justify-end mt-2">
+                <Link className="py-2.5 px-4 bg-[#F3F4F6] border border-solid border-[#E5E7EB] text-[#111827] rounded-lg no-underline font-semibold"
                   href="/dashboard/project"
-                  style={{
-                    padding: '10px 16px', background: '#F3F4F6', border: '1px solid #E5E7EB',
-                    color: '#111827', borderRadius: 8, textDecoration: 'none', fontWeight: 600
-                  }}
                 >
                   Annuler
                 </Link>
-                <button
+                <button className="py-2.5 px-4 text-white border-none rounded-lg font-bold cursor-pointer bg-[#7C3AED] disabled:cursor-not-allowed disabled:bg-[#A78BFA]"
                   type="submit"
                   disabled={submitting}
-                  style={{
-                    padding: '10px 16px', background: submitting ? '#A78BFA' : '#7C3AED',
-                    color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700,
-                    cursor: submitting ? 'not-allowed' : 'pointer'
-                  }}
                 >
                   {submitting ? 'Vérification...' : 'Rejoindre le projet'}
                 </button>
@@ -212,7 +215,7 @@ function JoinProjectForm() {
 export default function JoinProjectPage() {
   return (
     <Suspense fallback={
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: 20, textAlign: 'center' }}>
+      <div className="max-w-180 mx-auto my-0 p-5 text-center">
         <p>Chargement...</p>
       </div>
     }>

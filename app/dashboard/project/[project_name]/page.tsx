@@ -3,56 +3,22 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import FeedbackCard, { FeedbackData } from '@/components/FeedbackCard';
+import type { FeedbackData } from '@/components/FeedbackCard';
+import FeedbackList from '@/components/FeedbackList';
 import { projectService } from '@/lib/services/project.service';
 import { feedbackService } from '@/lib/services/feedback.service';
-import { userService } from '@/lib/services/user.service';
 import { fileService } from '@/lib/services/file.service';
-import { likeService } from '@/lib/services/like.service';
 import { ProjectDetailResponseDTO, UserResponseDTO, MemberResponseDTO } from '@/lib/types/api';
+import SmartImage, { DEFAULT_AVATAR } from '@/components/SmartImage';
 import EmojiPicker from '@/components/EmojiPicker';
 import { useToast } from '@/components/ToastProvider';
-
-const MOCK_PROJECT_ID = "mock-id";
-
-const mockProject: ProjectDetailResponseDTO = {
-    project_id: MOCK_PROJECT_ID,
-    project_name: "Projet de démo",
-    description: "Ceci est une description de projet de démo. Le backend n'est probablement pas connecté.",
-    code: "MOCK-CODE",
-    project_logo: "https://i.ibb.co/6P8N9zR/company-logo.png",
-    number_of_members: 42,
-    creation_date_time: new Date().toISOString(),
-    creator_id: "mock-creator-id",
-    creator_name: "Admin de démo",
-    members: [
-        { member_id: "m1", member_pseudo: "Henri F.", user_id: "u1", project_id: MOCK_PROJECT_ID },
-        { member_id: "m2", member_pseudo: "Carole B.", user_id: "u2", project_id: MOCK_PROJECT_ID },
-    ]
-};
-
-const mockAnonymousFeedbacks: FeedbackData[] = [
-    {
-        id: 'anon-1',
-        author: { name: 'Membre Anonyme', avatar: 'https://i.pravatar.cc/150?u=anon1' },
-        createdAt: new Date().toISOString(),
-        content: "Ceci est un feedback de démonstration. Le contenu réel sera chargé lorsque le backend sera connecté.",
-        likes: 10,
-        liked: false,
-        comments: [],
-        project: { name: "Projet de démo", id: MOCK_PROJECT_ID },
-    },
-    {
-        id: 'anon-2',
-        author: { name: 'Membre Anonyme', avatar: 'https://i.pravatar.cc/150?u=anon2' },
-        createdAt: new Date(Date.now() - 3600 * 1000).toISOString(),
-        content: "Un autre exemple de feedback pour montrer à quoi ressemble la liste.",
-        likes: 25,
-        liked: true,
-        comments: [],
-        project: { name: "Projet de démo", id: MOCK_PROJECT_ID },
-    }
-]
+import { useTranslation } from '@/components/I18nProvider';
+import { cn } from '@/lib/ui';
+import { viewerContextService } from '@/lib/services/viewer-context.service';
+import { toFeedbackList } from '@/lib/feedback-display';
+import { AnonAvatar } from '@/components/ui';
+import { markVisited } from '@/lib/project-activity';
+import YowPlacePublishFields, { EMPTY_YOWPLACE_VALUE, type YowPlacePublishValue } from '@/components/yowplace/YowPlacePublishFields';
 
 export default function ProjectDetailPage() {
     const params = useParams();
@@ -61,17 +27,24 @@ export default function ProjectDetailPage() {
     const [project, setProject] = useState<ProjectDetailResponseDTO | null>(null);
     const [currentUser, setCurrentUser] = useState<UserResponseDTO | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const { showToast } = useToast();
     const [feedbacks, setFeedbacks] = useState<FeedbackData[]>([]);
+    const [feedbacksLoading, setFeedbacksLoading] = useState(true);
     const [isProjectInfoOpen, setIsProjectInfoOpen] = useState(false);
     const [globalMembers, setGlobalMembers] = useState<MemberResponseDTO[]>([]);
+    const [viewerUserId, setViewerUserId] = useState<string | null>(null);
     const projectInfoRef = useRef<HTMLDivElement>(null);
 
     // New feedback state
+    const { t } = useTranslation();
     const [newFeedbackContent, setNewFeedbackContent] = useState('');
+    const [yowplace, setYowplace] = useState<YowPlacePublishValue>(EMPTY_YOWPLACE_VALUE);
     const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [userLikes, setUserLikes] = useState<string[]>([]);
+    const [userLikes, setUserLikes] = useState<Set<string>>(new Set());
+    // Mon pseudo dans ce projet (identité anonyme sous laquelle je publie)
+    const [myPseudo, setMyPseudo] = useState<string | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const feedbackInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -80,56 +53,25 @@ export default function ProjectDetailPage() {
         const fetchData = async () => {
             if (!projectName) return;
             setLoading(true);
+            setLoadError(null);
             try {
-                // 1. Get current user first
-                const userData = await userService.getCurrentUser().catch(() => null);
-                setCurrentUser(userData);
+                const viewer = await viewerContextService.get();
+                setCurrentUser(viewer.user);
+                setViewerUserId(viewer.user?.user_id ?? null);
+                setUserLikes(viewer.likedIds);
 
-                // 2. Resolve project details
-                let projectData: ProjectDetailResponseDTO | null = null;
-                try {
-                    projectData = await projectService.getProjectDetailsByName(projectName);
-                } catch (err: any) {
-                    console.error("Error fetching project details by name:", err);
-                    // Fallback: check user projects list
-                    const userProjects = await projectService.getUserProjects().catch(() => []);
-                    const found = userProjects.find(p => p.project_name === projectName);
-
-                    if (found) {
-                        projectData = { ...found, members: [] };
-                    } else if (projectName === "Projet de démo") {
-                        projectData = mockProject;
-                    } else {
-                        // Re-throw if it's a real error and not just 404/403
-                        throw err;
-                    }
-                }
-
-                if (!projectData) {
-                    throw new Error("Projet introuvable.");
-                }
-
-                // 3. Attempt to fetch members for display and pseudo identification
-                if (projectData.project_id !== MOCK_PROJECT_ID) {
-                    try {
-                        const members = await userService.getProjectMembers(projectName);
-                        setGlobalMembers(members);
-                    } catch (memberErr) {
-                        console.debug("Could not fetch project members (likely restricted):", memberErr);
-                    }
-                } else {
-                    setGlobalMembers([]);
-                }
-
-                if (userData) {
-                    const likes = await likeService.getLikesByUser(userData.user_id).catch(() => []);
-                    setUserLikes(likes.map(l => l.feedback_id));
-                }
-
+                // Créateur : liste complète des membres. Simple membre : uniquement sa propre fiche (anonymat).
+                const projectData = await projectService.getProjectDetailsByName(projectName);
+                const members = projectData.members ?? [];
+                setGlobalMembers(members);
+                setMyPseudo(members.find(m => m.user_id === viewer.user?.user_id)?.member_pseudo ?? null);
                 setProject(projectData);
+                if (viewer.user) markVisited(viewer.user.user_id, projectData.project_id);
             } catch (err: any) {
                 console.error("Failed to fetch project details.", err);
-                const msg = err.message || (typeof err === 'object' ? JSON.stringify(err) : String(err));
+                const msg = err?.message || "Impossible de charger ce projet.";
+                setProject(null);
+                setLoadError(msg);
                 showToast(msg, "error");
             } finally {
                 setLoading(false);
@@ -142,31 +84,19 @@ export default function ProjectDetailPage() {
     const fetchFeedbacks = async () => {
         if (!project?.project_id) return;
 
-        if (project.project_id === MOCK_PROJECT_ID) {
-            setFeedbacks(mockAnonymousFeedbacks);
-            return;
-        }
-
+        setFeedbacksLoading(true);
         try {
-            const feedbackResponses = await feedbackService.getFeedbacksByProjectId(project.project_id);
-            const transformedFeedbacks = feedbackResponses.map((fb): FeedbackData => ({
-                id: fb.feedback_id,
-                author: {
-                    name: fb.member_pseudo || 'Membre Anonyme',
-                    avatar: project.project_logo || 'https://i.ibb.co/Qf983vG/avatar-placeholder.png'
-                },
-                createdAt: fb.feedback_date_time,
-                content: fb.content,
-                likes: fb.number_of_likes,
-                liked: userLikes.includes(fb.feedback_id),
-                comments: [],
-                project: { name: fb.project_name, id: fb.target_project_id },
-                attachments: fb.attachments
+            const responses = await feedbackService.getFeedbacksByProjectId(project.project_id);
+            setFeedbacks(toFeedbackList(responses, {
+                likedIds: userLikes,
+                myPseudos: myPseudo ? new Map([[project.project_id, myPseudo]]) : new Map(),
+                myProjectIds: new Set([project.project_id]),
             }));
-            setFeedbacks(transformedFeedbacks);
         } catch (e) {
             console.error("Failed to fetch feedbacks", e);
             setFeedbacks([]);
+        } finally {
+            setFeedbacksLoading(false);
         }
     };
 
@@ -194,41 +124,17 @@ export default function ProjectDetailPage() {
     const handleFeedbackSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newFeedbackContent.trim() || !project) return;
+        if (yowplace.enabled && !yowplace.link.trim()) {
+            showToast(t('yowplace.linkRequired'), "error");
+            return;
+        }
 
         setIsSubmitting(true);
         try {
-            // 1. Identify the actual member_pseudo for this project
-            const currentUserId = currentUser?.user_id;
-            let memberPseudo = '';
-
-            // Strategy A: Find in loaded members list (only works for creators or if members are public)
-            const memberRecord = globalMembers.find(m => m.user_id === currentUserId) ||
-                project.members?.find(m => m.user_id === currentUserId);
-
-            if (memberRecord) {
-                memberPseudo = memberRecord.member_pseudo;
-                console.log("Found member pseudo from project members list:", memberPseudo);
-            }
-            // Strategy B: If current user is the creator, reconstruct their pseudo
-            else if (currentUserId === project.creator_id && currentUser) {
-                memberPseudo = currentUser.user_firstname
-                    ? `${currentUser.user_firstname} ${currentUser.user_lastname}`.trim()
-                    : currentUser.user_lastname;
-                console.log("Reconstructed creator pseudo:", memberPseudo);
-            }
-            // Strategy C: Look in local cache (set when joining)
-            else if (typeof window !== 'undefined' && currentUserId && project.project_id) {
-                const cached = localStorage.getItem(`yy_pseudo_${project.project_id}_${currentUserId}`);
-                if (cached) {
-                    memberPseudo = cached;
-                    console.log("Retrieved member pseudo from local cache:", memberPseudo);
-                }
-            }
-
+            // 1. Je publie sous mon pseudo de membre (renvoyé par le backend avec le détail du projet)
+            const memberPseudo = myPseudo;
             if (!memberPseudo) {
-                // If the user joined, they MUST have a member record. 
-                // Error "Member not found" usually means the pseudo doesn't match or the record is missing.
-                throw new Error("Vous n'êtes pas reconnu comme membre de ce projet. Veuillez vérifier que vous l'avez bien rejoint.");
+                throw new Error("Vous n'êtes pas membre de ce projet : rejoignez-le pour publier un feedback.");
             }
 
             // 2. Upload files if any
@@ -238,13 +144,19 @@ export default function ProjectDetailPage() {
             }
 
             // 3. Submit feedback
-            console.log(`Submitting feedback for project ${project.project_id} with pseudo: ${memberPseudo}`);
             await feedbackService.createFeedback({
                 project_id: project.project_id,
                 member_pseudo: memberPseudo,
                 content: newFeedbackContent,
-                attachments: attachmentUrls
+                attachments: attachmentUrls,
+                ...(yowplace.enabled ? {
+                    project_link: yowplace.link.trim(),
+                    listing_category: yowplace.category,
+                    listing_title: yowplace.title.trim() || undefined,
+                } : {}),
             });
+            const publishedOnYowPlace = yowplace.enabled;
+            setYowplace(EMPTY_YOWPLACE_VALUE);
 
             setNewFeedbackContent('');
             setAttachedFiles([]);
@@ -254,7 +166,7 @@ export default function ProjectDetailPage() {
             // 4. Refresh feedbacks
             await fetchFeedbacks();
 
-            showToast("Feedback envoyé avec succès !", "success");
+            showToast(publishedOnYowPlace ? t('yowplace.published') : "Feedback envoyé avec succès !", "success");
         } catch (err: any) {
             console.error("Failed to submit feedback", err);
             const msg = err.message || (typeof err === 'object' ? JSON.stringify(err) : String(err));
@@ -264,170 +176,127 @@ export default function ProjectDetailPage() {
         }
     };
 
-    if (loading) return <div style={{ padding: '40px', textAlign: 'center' }}>Chargement...</div>;
+    if (loading) return <div className="p-10 text-center">Chargement...</div>;
 
-    /* Erreurs gérées par Toasts */
+    if (!project) {
+        return (
+            <div className="mx-auto my-0 max-w-200 p-10 text-center">
+                <h2 className="mb-3 text-xl font-semibold">Projet introuvable</h2>
+                <p className="mb-6 text-[#666]">{loadError || "Ce projet n'existe pas ou vous n'y avez pas accès."}</p>
+                <Link href="/dashboard/project" className="font-semibold text-[#8a2be2]">← Retour à mes projets</Link>
+            </div>
+        );
+    }
 
     // Determine Admin Name
-    const projectAdminMember = project?.members?.find(m => m.user_id === project.creator_id);
-    const adminName = projectAdminMember?.member_pseudo || project?.creator_name || "Admin";
+    // Nom du compte créateur (public), pas son pseudo : sinon on saurait quels feedbacks sont les siens
+    const adminName = project?.creator_name || "Admin";
 
     return (
-        <div style={{ padding: '20px', maxWidth: '800px', margin: '0 auto' }}>
-            <link rel="stylesheet" href="/feed.css" />
+        <div className="p-5 max-w-200 mx-auto my-0">
 
             {/* Back button */}
-            <Link href="/dashboard/project" style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#7C3AED', textDecoration: 'none', fontWeight: 600, marginBottom: '20px' }}>
+            <Link className="flex items-center gap-[5px] text-[#7C3AED] no-underline font-semibold mb-5" href="/dashboard/project">
                 <i className="fas fa-arrow-left"></i> Retour aux projets
             </Link>
 
             {/* Circular Project Header */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '30px', position: 'relative' }} ref={projectInfoRef}>
-                <div style={{ position: 'relative' }}
-                    onMouseEnter={(e) => {
-                        const overlay = e.currentTarget.querySelector('.logo-overlay') as HTMLElement;
-                        if (overlay) overlay.style.opacity = '1';
-                        const btn = e.currentTarget.querySelector('.logo-btn') as HTMLElement;
-                        if (btn) btn.style.transform = 'scale(1.08)';
-                    }}
-                    onMouseLeave={(e) => {
-                        const overlay = e.currentTarget.querySelector('.logo-overlay') as HTMLElement;
-                        if (overlay) overlay.style.opacity = '0';
-                        const btn = e.currentTarget.querySelector('.logo-btn') as HTMLElement;
-                        if (btn) btn.style.transform = 'scale(1)';
-                    }}
-                >
+            <div className="flex flex-col items-center mb-7.5 relative" ref={projectInfoRef}>
+                <div className="group relative">
                     <button
-                        className="logo-btn"
+                        className="bg-white group-hover:scale-108 border-2 border-solid border-[#7C3AED] rounded-full p-[5px] cursor-pointer shadow-[0_8px_16px_rgba(124,58,237,0.15)] w-32 h-32 overflow-hidden flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] relative z-[1]"
                         onClick={() => setIsProjectInfoOpen(!isProjectInfoOpen)}
-                        style={{
-                            background: 'white', border: '2px solid #7C3AED', borderRadius: '50%', padding: '5px',
-                            cursor: 'pointer', boxShadow: '0 8px 16px rgba(124, 58, 237, 0.15)',
-                            width: '128px', height: '128px', overflow: 'hidden', display: 'flex',
-                            alignItems: 'center', justifyContent: 'center', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                            position: 'relative', zIndex: 1
-                        }}
                     >
-                        <img
-                            src={project?.project_logo || 'https://i.ibb.co/Qf983vG/avatar-placeholder.png'}
-                            alt={project?.project_name}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        <SmartImage className="size-full rounded-full object-cover"
+                            src={project?.project_logo}
+                            alt={project?.project_name ?? 'Projet'}
+                            width={128}
+                            height={128}
+                            priority
                         />
                     </button>
                     {/* Hover Info Overlay */}
-                    <div className="logo-overlay" style={{
-                        position: 'absolute', top: 0, left: 0, width: '100%', height: '100%',
-                        background: 'rgba(124, 58, 237, 0.6)', borderRadius: '50%',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: 'white', fontWeight: 700, pointerEvents: 'none',
-                        opacity: 0, transition: 'opacity 0.3s ease', zIndex: 2,
-                        fontSize: '0.9rem'
-                    }}>
+                    <div className="group-hover:opacity-100 absolute top-0 left-0 w-full h-full bg-[rgba(124,58,237,0.6)] rounded-full flex items-center justify-center text-white font-bold pointer-events-none opacity-0 transition-opacity duration-300 z-[2] text-[0.9rem]">
                         <span><i className="fas fa-info-circle"></i> Détails</span>
                     </div>
 
                     {/* Affordance Pulse Effect */}
-                    <div style={{
-                        position: 'absolute', top: '-5px', left: '-5px', right: '-5px', bottom: '-5px',
-                        border: '2px solid rgba(124, 58, 237, 0.3)', borderRadius: '50%',
-                        animation: 'pulse 2s infinite', zIndex: 0
-                    }}></div>
+                    <div className="absolute -top-[5px] -left-[5px] -right-[5px] -bottom-[5px] border-2 border-solid border-[rgba(124,58,237,0.3)] rounded-full animate-ring-pulse z-[0]"></div>
                 </div>
 
-                <style jsx>{`
-                    @keyframes pulse {
-                        0% { transform: scale(1); opacity: 0.8; }
-                        70% { transform: scale(1.1); opacity: 0; }
-                        100% { transform: scale(1.1); opacity: 0; }
-                    }
-                `}</style>
-
-                <h1 style={{ marginTop: '15px', fontSize: '1.75rem', fontWeight: 800, color: '#1F2937', letterSpacing: '-0.02em' }}>{project?.project_name}</h1>
+                <h1 className="mt-[15px] text-[1.75rem] font-extrabold text-[#1F2937] tracking-[-0.02em]">{project?.project_name}</h1>
 
                 {/* Project Info Dropdown */}
                 {isProjectInfoOpen && project && (
-                    <div style={{
-                        position: 'absolute', top: '130%', background: 'white', borderRadius: '16px',
-                        padding: '24px', width: '320px', boxShadow: '0 15px 35px rgba(0,0,0,0.15)',
-                        border: '1px solid #F3F4F6', zIndex: 50, textAlign: 'left'
-                    }}>
-                        <div style={{ marginBottom: '16px' }}>
-                            <label style={{ fontSize: '0.8rem', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Admin du projet</label>
-                            <div style={{ fontWeight: 600, color: '#374151' }}>{adminName}</div>
+                    <div className="absolute top-[130%] bg-white rounded-2xl p-6 w-80 shadow-[0_15px_35px_rgba(0,0,0,0.15)] border border-solid border-[#F3F4F6] z-[50] text-left">
+                        <div className="mb-4">
+                            <label className="text-[0.8rem] text-[#9CA3AF] uppercase tracking-[0.05em]">Admin du projet</label>
+                            <div className="font-semibold text-[#374151]">{adminName}</div>
                         </div>
-                        <div style={{ marginBottom: '16px' }}>
-                            <label style={{ fontSize: '0.8rem', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Membres ({project.number_of_members})</label>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px', maxHeight: '150px', overflowY: 'auto' }}>
-                                {project.members?.map(member => {
-                                    const user = globalMembers.find(u => u.user_id === member.user_id);
+                        <div className="mb-4">
+                            <label className="text-[0.8rem] text-[#9CA3AF] uppercase tracking-[0.05em]">Membres ({project.number_of_members})</label>
+                            <div className="flex flex-col gap-2 mt-2 max-h-37.5 overflow-y-auto">
+                                {/* Ma fiche : mon identité de feedback. Autres membres (vus par le créateur) : nom du compte
+                                    seulement ; le serveur ne transmet jamais leur pseudo ni leur alias. */}
+                                {globalMembers.map(member => {
+                                    const isMe = member.user_id === viewerUserId;
+                                    const label = isMe
+                                        ? (member.display_name || member.member_pseudo)
+                                        : ([member.user_firstname, member.user_lastname].filter(Boolean).join(' ') || 'Membre');
                                     return (
-                                        <div key={member.member_id} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                            <img
-                                                src={user?.user_logo || "https://i.ibb.co/Qf983vG/avatar-placeholder.png"}
-                                                alt={member.member_pseudo}
-                                                style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #E5E7EB' }}
-                                            />
-                                            <span style={{ fontSize: '0.9rem', color: '#374151', fontWeight: 500 }}>{member.member_pseudo}</span>
+                                        <div className="flex items-center gap-2.5" key={member.member_id}>
+                                            <AnonAvatar name={label} emoji={isMe ? member.display_emoji ?? undefined : undefined} size={32} />
+                                            <span className="text-[0.9rem] text-[#374151] font-medium">
+                                                {label}{isMe ? ' (vous)' : ''}
+                                            </span>
                                         </div>
                                     );
                                 })}
+                                {globalMembers.length < (project.number_of_members ?? 0) && (
+                                    <span className="text-[0.8rem] italic text-[#9CA3AF]">Les autres membres restent anonymes.</span>
+                                )}
                             </div>
                         </div>
                         <div>
-                            <label style={{ fontSize: '0.8rem', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Description</label>
-                            <p style={{ color: '#4B5563', margin: '4px 0 0 0', fontSize: '0.95rem', lineHeight: '1.5' }}>{project.description || 'Aucune description fournie.'}</p>
+                            <label className="text-[0.8rem] text-[#9CA3AF] uppercase tracking-[0.05em]">Description</label>
+                            <p className="text-[#4B5563] mt-1 mb-0 mx-0 text-[0.95rem] leading-[1.5]">{project.description || 'Aucune description fournie.'}</p>
                         </div>
                     </div>
                 )}
             </div>
 
             {/* Feedback Creation Form */}
-            <div style={{ background: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 10px rgba(0,0,0,0.05)', marginBottom: '30px' }}>
-                <h3 style={{ marginBottom: '15px', fontWeight: 700 }}>Donner votre feedback</h3>
+            <div className="bg-white rounded-2xl p-5 shadow-[0_4px_10px_rgba(0,0,0,0.05)] mb-7.5">
+                <h3 className="mb-[15px] font-bold">Donner votre feedback</h3>
                 <form onSubmit={handleFeedbackSubmit}>
-                    <div style={{ position: 'relative' }}>
-                        <textarea
+                    <div className="relative">
+                        <textarea className="w-full min-h-25 border border-solid border-[#E5E7EB] rounded-xl p-3 resize-y mb-2.5"
                             ref={feedbackInputRef}
                             value={newFeedbackContent}
                             onChange={(e) => setNewFeedbackContent(e.target.value)}
                             placeholder="Qu'en pensez-vous ?"
-                            style={{
-                                width: '100%', minHeight: '100px', border: '1px solid #E5E7EB',
-                                borderRadius: '12px', padding: '12px', resize: 'vertical',
-                                marginBottom: '10px', fontFamily: 'inherit'
-                            }}
                         />
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', gap: '10px' }}>
-                            <div style={{ position: 'relative' }}>
-                                <input
+                    <YowPlacePublishFields value={yowplace} onChange={setYowplace} projectName={project.project_name} />
+                    <div className="flex justify-between items-center">
+                        <div className="flex gap-2.5">
+                            <div className="relative">
+                                <input className="hidden"
                                     type="file"
                                     id="file-upload"
                                     multiple
                                     onChange={handleFileChange}
-                                    style={{ display: 'none' }}
                                 />
-                                <label htmlFor="file-upload" style={{
-                                    display: 'flex', alignItems: 'center', gap: '8px',
-                                    color: '#6B7280', cursor: 'pointer', fontSize: '0.9rem',
-                                    padding: '8px 12px', borderRadius: '8px', background: '#F9FAFB'
-                                }}>
+                                <label className="flex items-center gap-2 text-[#6B7280] cursor-pointer text-[0.9rem] py-2 px-3 rounded-lg bg-[#F9FAFB]" htmlFor="file-upload">
                                     <i className="fas fa-paperclip"></i>
                                     {attachedFiles.length > 0 ? `${attachedFiles.length} fichier(s)` : 'Joindre un fichier'}
                                 </label>
                             </div>
 
-                            <div style={{ position: 'relative' }}>
-                                <button
+                            <div className="relative">
+                                <button className="flex items-center gap-2 text-[#6B7280] cursor-pointer text-[1.2rem] py-[5px] px-2.5 rounded-lg bg-[#F9FAFB] border-none"
                                     type="button"
                                     onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                    style={{
-                                        display: 'flex', alignItems: 'center', gap: '8px',
-                                        color: '#6B7280', cursor: 'pointer', fontSize: '1.2rem',
-                                        padding: '5px 10px', borderRadius: '8px', background: '#F9FAFB',
-                                        border: 'none'
-                                    }}
                                     title="Ajouter un emoji"
                                 >
                                     <i className="far fa-smile"></i>
@@ -443,14 +312,9 @@ export default function ProjectDetailPage() {
                                 )}
                             </div>
                         </div>
-                        <button
+                        <button className={cn("bg-[#7C3AED] text-white border-none rounded-[10px] py-2.5 px-6 font-semibold cursor-pointer disabled:cursor-not-allowed", isSubmitting && 'opacity-70')}
                             type="submit"
                             disabled={isSubmitting || !newFeedbackContent.trim()}
-                            style={{
-                                background: '#7C3AED', color: 'white', border: 'none',
-                                borderRadius: '10px', padding: '10px 24px', fontWeight: 600,
-                                cursor: 'pointer', opacity: isSubmitting ? 0.7 : 1
-                            }}
                         >
                             {isSubmitting ? 'Envoi...' : 'Envoyer'}
                         </button>
@@ -459,17 +323,15 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Feedbacks List */}
-            <div className="feedback-section">
-                <h3 style={{ marginBottom: '20px', fontWeight: 700 }}>Feedbacks récents</h3>
-                {feedbacks.length > 0 ? (
-                    feedbacks.map((fb, index) => (
-                        <FeedbackCard key={fb.id} data={fb} hideProjectInfo={true} index={index} />
-                    ))
-                ) : (
-                    <div style={{ textAlign: 'center', padding: '40px', background: '#F9FAFB', borderRadius: '16px', color: '#9CA3AF' }}>
-                        Aucun feedback disponible. Soyez le premier à en donner un !
-                    </div>
-                )}
+            <div className="grow">
+                <h3 className="mb-5 font-bold">Feedbacks récents</h3>
+                <FeedbackList
+                    feedbacks={feedbacks}
+                    loading={feedbacksLoading}
+                    hideProjectInfo
+                    emptyMessage="Aucun feedback disponible. Soyez le premier à en donner un !"
+                    onDelete={(id) => setFeedbacks(prev => prev.filter(f => f.id !== id))}
+                />
             </div>
         </div>
     );

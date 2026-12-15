@@ -9,9 +9,14 @@ import { useToast } from './ToastProvider';
 import ConfirmationModal from './ConfirmationModal';
 import CommentSection from './CommentSection';
 import EmojiPicker from './EmojiPicker';
+import SmartImage from './SmartImage';
+import { cn } from '@/lib/ui';
+import { formatFeedbackDate } from '@/lib/feedback-display';
+import { AnonAvatar } from './ui';
+import { useTranslation } from './I18nProvider';
 
 // Types (Conservés)
-export interface Author { name: string; avatar: string; }
+export interface Author { name: string; avatar: string; /** Emoji de l'animal (alias anonyme). */ emoji?: string; }
 export interface Comment {
     id: string;
     author: Author;
@@ -28,7 +33,12 @@ export interface FeedbackData {
     likes: number;
     liked: boolean;
     comments: Comment[];
-    project: { name: string; id: string; };
+    /** Nombre de commentaires renvoyé par l'API (affiché avant d'ouvrir la section). */
+    commentCount?: number;
+    /** linkable : l'utilisateur peut ouvrir ce projet (il en est créateur ou membre). */
+    project: { name: string; id: string; linkable?: boolean };
+    /** true si le feedback appartient à l'utilisateur connecté (menu Modifier / Supprimer). */
+    canEdit?: boolean;
     imageUrl?: string;
     attachments?: string[];
     type?: 'person' | 'business';
@@ -51,7 +61,9 @@ export default function FeedbackCard({
     index?: number
 }) {
     const { showToast } = useToast();
+    const { t, locale } = useTranslation();
     const [feedback, setFeedback] = useState<FeedbackData>(data);
+    const authorName = feedback.author.name || t('feedbackUi.anonymous');
     const [showCommentBox, setShowCommentBox] = useState(false);
 
     // États pour le menu d'actions (Modifier/Supprimer)
@@ -160,15 +172,10 @@ export default function FeedbackCard({
 
     return (
         <motion.div
-            className="feedback-card"
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-50px" }}
-            transition={{
-                duration: 0.5,
-                ease: "easeOut",
-                delay: index * 0.1 // Stagger effect based on index
-            }}
+            className="relative rounded-2xl border border-solid border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-primary-200 hover:shadow-raised"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: "easeOut", delay: Math.min(index, 6) * 0.05 }}
         >
             {/* Modal de Confirmation */}
             <ConfirmationModal
@@ -183,124 +190,101 @@ export default function FeedbackCard({
             />
 
             {/* Header */}
-            <div style={{ padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ display: 'flex', gap: '14px' }}>
-                    <div style={{ position: 'relative' }}>
-                        <img
-                            src={feedback.author.avatar}
-                            alt={feedback.author.name}
-                            style={{ width: '54px', height: '54px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #8a2be2' }}
-                        />
+            <div className="flex items-start justify-between px-5 pb-3 pt-5 max-sm:px-4 max-sm:pt-4">
+                <div className="flex min-w-0 gap-3.5">
+                    <div className="relative shrink-0">
+                        {feedback.author.avatar ? (
+                            <SmartImage
+                                src={feedback.author.avatar}
+                                alt={authorName}
+                                width={44}
+                                height={44}
+                                className="size-11 rounded-full object-cover"
+                            />
+                        ) : (
+                            /* Feedbacks anonymes : avatar animal de l'alias, jamais la photo du compte */
+                            <AnonAvatar name={authorName} emoji={feedback.author.emoji} size={44} />
+                        )}
                         {feedback.type === 'business' && (
-                            <div style={{ position: 'absolute', bottom: 0, right: 0, background: '#8a2be2', color: 'white', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>
+                            <div className="absolute bottom-0 right-0 flex size-[18px] items-center justify-center rounded-full bg-[#8a2be2] text-[10px] text-white">
                                 <i className="fas fa-briefcase"></i>
                             </div>
                         )}
                     </div>
-                    <div>
-                        <div style={{ fontWeight: '800', fontSize: '1.05rem', color: '#111' }}>{feedback.author.name}</div>
-                        <div style={{ fontSize: '0.8rem', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <i className="far fa-clock"></i>
-                            {new Date(feedback.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}
-                            {!hideProjectInfo && (
+                    <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-[0.95rem] font-bold text-strong">{authorName}</span>
+                            {feedback.canEdit && (
+                                <span className="shrink-0 rounded-full bg-primary-50 px-2 py-0.5 text-[0.68rem] font-bold text-primary-700" title={t('feedbackUi.youTitle')}>
+                                    {t('feedbackUi.you')}
+                                </span>
+                            )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[0.8rem] text-faint">
+                            <time dateTime={feedback.createdAt} title={feedback.createdAt ? new Date(feedback.createdAt).toLocaleString(locale) : undefined}>
+                                {formatFeedbackDate(feedback.createdAt, locale, t('feedbackUi.justNow'))}
+                            </time>
+                            {!hideProjectInfo && feedback.project.name && (
                                 <>
                                     <span>•</span>
-                                    <Link href={`/dashboard/project/${feedback.project.id}`} style={{ color: '#8a2be2', textDecoration: 'none', fontWeight: '700' }}>
-                                        #{feedback.project.name}
-                                    </Link>
+                                    {feedback.project.linkable ? (
+                                        <Link href={`/dashboard/project/${encodeURIComponent(feedback.project.name)}`} className="font-semibold text-primary-700 no-underline hover:underline">
+                                            #{feedback.project.name}
+                                        </Link>
+                                    ) : (
+                                        <span className="font-semibold text-primary-700">#{feedback.project.name}</span>
+                                    )}
                                 </>
                             )}
                         </div>
                     </div>
                 </div>
 
-                {/* Menu 3 points */}
-                <div style={{ position: 'relative' }} ref={menuRef}>
+                {/* Menu 3 points : seulement sur mes propres feedbacks */}
+                {feedback.canEdit && <div className="relative shrink-0" ref={menuRef}>
                     <button
                         onClick={() => setShowMenu(!showMenu)}
-                        style={{
-                            background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer',
-                            padding: '8px', borderRadius: '50%', transition: 'background 0.2s'
-                        }}
-                        onMouseOver={(e) => e.currentTarget.style.background = '#f3f4f6'}
-                        onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
+                        aria-label="Options"
+                        className="flex size-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-faint transition-colors duration-200 hover:bg-canvas hover:text-body"
                     >
                         <i className="fas fa-ellipsis-v"></i>
                     </button>
 
                     {showMenu && (
-                        <div style={{
-                            position: 'absolute',
-                            top: '100%',
-                            right: 0,
-                            width: '150px',
-                            background: 'white',
-                            borderRadius: '12px',
-                            boxShadow: '0 10px 25px rgba(0,0,0,0.1)',
-                            border: '1px solid #e5e7eb',
-                            zIndex: 50,
-                            overflow: 'hidden',
-                            padding: '4px'
-                        }}>
+                        <div className="absolute right-0 top-full z-50 w-[150px] overflow-hidden rounded-xl border border-solid border-gray-200 bg-white p-1 shadow-[0_10px_25px_rgba(0,0,0,0.1)]">
                             <button
                                 onClick={() => { setIsEditing(true); setShowMenu(false); }}
-                                style={{
-                                    display: 'flex', alignItems: 'center', gap: '8px',
-                                    width: '100%', padding: '10px 12px',
-                                    background: 'white', border: 'none',
-                                    textAlign: 'left', cursor: 'pointer',
-                                    fontSize: '0.9rem', color: '#374151',
-                                    borderRadius: '8px'
-                                }}
-                                onMouseOver={(e) => e.currentTarget.style.background = '#f3f4f6'}
-                                onMouseOut={(e) => e.currentTarget.style.background = 'white'}
+                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-none bg-white px-3 py-2.5 text-left text-[0.9rem] text-gray-700 hover:bg-gray-100"
                             >
-                                <i className="fas fa-edit" style={{ color: '#6b7280' }}></i> Modifier
+                                <i className="fas fa-edit text-gray-500"></i> Modifier
                             </button>
                             <button
                                 onClick={handleDeleteClick}
-                                style={{
-                                    display: 'flex', alignItems: 'center', gap: '8px',
-                                    width: '100%', padding: '10px 12px',
-                                    background: 'white', border: 'none',
-                                    textAlign: 'left', cursor: 'pointer',
-                                    fontSize: '0.9rem', color: '#ef4444',
-                                    borderRadius: '8px'
-                                }}
-                                onMouseOver={(e) => e.currentTarget.style.background = '#fef2f2'}
-                                onMouseOut={(e) => e.currentTarget.style.background = 'white'}
+                                className="flex w-full cursor-pointer items-center gap-2 rounded-lg border-none bg-white px-3 py-2.5 text-left text-[0.9rem] text-red-500 hover:bg-red-50"
                             >
                                 <i className="fas fa-trash-alt"></i> Supprimer
                             </button>
                         </div>
                     )}
-                </div>
+                </div>}
             </div>
 
             {/* Contenu Texte */}
-            <div style={{ padding: '0 20px 16px 20px', fontSize: '1rem', color: '#374151', lineHeight: '1.6' }}>
+            <div className="whitespace-pre-line break-words px-5 pb-4 text-[0.95rem] leading-[1.65] text-body max-sm:px-4">
                 {isEditing ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', position: 'relative' }}>
+                    <div className="relative flex flex-col gap-2.5">
                         <textarea
                             ref={editRef}
                             value={editContent}
                             onChange={(e) => setEditContent(e.target.value)}
-                            style={{
-                                width: '100%', padding: '12px', borderRadius: '12px',
-                                border: '1px solid #d1d5db', minHeight: '100px',
-                                fontSize: '1rem', fontFamily: 'inherit', resize: 'vertical'
-                            }}
+                            className="min-h-[100px] w-full resize-y rounded-xl border border-solid border-gray-300 p-3 text-base"
                             autoFocus
                         />
-                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div style={{ position: 'relative' }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                            <div className="relative">
                                 <button
                                     onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                    style={{
-                                        background: 'none', border: 'none', fontSize: '1.2rem',
-                                        cursor: 'pointer', padding: '5px', borderRadius: '8px',
-                                        color: '#6b7280'
-                                    }}
+                                    className="cursor-pointer rounded-lg border-none bg-transparent p-[5px] text-[1.2rem] text-gray-500"
                                     title="Ajouter un emoji"
                                 >
                                     <i className="far fa-smile"></i>
@@ -315,24 +299,17 @@ export default function FeedbackCard({
                                     />
                                 )}
                             </div>
-                            <div style={{ display: 'flex', gap: '10px' }}>
+                            <div className="flex gap-2.5">
                                 <button
                                     onClick={() => { setIsEditing(false); setShowEmojiPicker(false); }}
-                                    style={{
-                                        padding: '8px 16px', borderRadius: '8px', border: '1px solid #d1d5db',
-                                        background: 'white', color: '#374151', cursor: 'pointer', fontWeight: '600'
-                                    }}
+                                    className="cursor-pointer rounded-lg border border-solid border-gray-300 bg-white px-4 py-2 font-semibold text-gray-700"
                                 >
                                     Annuler
                                 </button>
                                 <button
                                     onClick={handleUpdate}
                                     disabled={isSaving}
-                                    style={{
-                                        padding: '8px 16px', borderRadius: '8px', border: 'none',
-                                        background: '#8a2be2', color: 'white', cursor: 'pointer', fontWeight: '600',
-                                        opacity: isSaving ? 0.7 : 1
-                                    }}
+                                    className="cursor-pointer rounded-lg border-none bg-[#8a2be2] px-4 py-2 font-semibold text-white disabled:opacity-70"
                                 >
                                     {isSaving ? 'Enregistrement...' : 'Enregistrer'}
                                 </button>
@@ -346,35 +323,31 @@ export default function FeedbackCard({
 
             {/* Images/Attachments Optimisées */}
             {(feedback.imageUrl || (feedback.attachments && feedback.attachments.length > 0)) && (
-                <div style={{ padding: '0 20px 20px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className={cn('grid gap-2 px-5 pb-4 max-sm:px-4', (feedback.attachments?.length ?? 0) > 1 && 'grid-cols-2')}>
                     {feedback.imageUrl && (
-                        <div style={{
-                            width: '100%',
-                            borderRadius: '16px',
-                            overflow: 'hidden',
-                            background: '#f8f9fa',
-                            border: '1px solid #f0f0f0'
-                        }}>
-                            <img
+                        <div className="w-full overflow-hidden rounded-xl border border-solid border-line bg-canvas">
+                            <SmartImage
                                 src={feedback.imageUrl}
                                 alt="Media"
-                                style={{ width: '100%', maxHeight: '500px', objectFit: 'cover', display: 'block' }}
+                                width={800}
+                                height={500}
+                                sizes="(max-width: 768px) 100vw, 700px"
+                                fallbackSrc="/images/arr.jpg"
+                                className="block aspect-[4/3] h-auto max-h-[420px] w-full object-cover"
                             />
                         </div>
                     )}
                     {feedback.attachments && feedback.attachments.length > 0 && feedback.attachments.map((url, index) => (
                         url !== feedback.imageUrl && (
-                            <div key={index} style={{
-                                width: '100%',
-                                borderRadius: '16px',
-                                overflow: 'hidden',
-                                background: '#f8f9fa',
-                                border: '1px solid #f0f0f0'
-                            }}>
-                                <img
+                            <div key={index} className="w-full overflow-hidden rounded-xl border border-solid border-line bg-canvas">
+                                <SmartImage
                                     src={url}
                                     alt={`Attachment ${index + 1}`}
-                                    style={{ width: '100%', maxHeight: '500px', objectFit: 'cover', display: 'block' }}
+                                    width={800}
+                                    height={500}
+                                    sizes="(max-width: 768px) 100vw, 700px"
+                                    fallbackSrc="/images/arr.jpg"
+                                    className="block aspect-[4/3] h-auto max-h-[420px] w-full object-cover"
                                 />
                             </div>
                         )
@@ -382,37 +355,19 @@ export default function FeedbackCard({
                 </div>
             )}
 
-            {/* Stats */}
-            <div style={{ padding: '12px 20px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #f9fafb', borderBottom: '1px solid #f9fafb' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#8a2be2', fontSize: '0.85rem', fontWeight: '700' }}>
-                    <div style={{ background: '#f3e8ff', padding: '4px 8px', borderRadius: '20px' }}>
-                        <i className="fas fa-heart" style={{ marginRight: '5px' }}></i>
-                        {feedback.likes}
-                    </div>
-                </div>
-                {/* 
-                // REMOVED: Comment count should not be visible
-                <div style={{ color: '#6b7280', fontSize: '0.85rem', fontWeight: '500' }}>
-                    {feedback.comments.length} commentaires
-                </div> 
-                */}
-            </div>
-
-            {/* Actions */}
-            <div style={{ padding: '8px 20px', display: 'flex', gap: '10px', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', gap: '10px' }}>
+            {/* Barre d'actions : compteurs intégrés aux boutons */}
+            <div className="border-t border-solid border-line px-3 py-1.5 max-sm:px-2">
+                <div className="flex items-center gap-1">
                     <button
                         onClick={handleFeedbackLike}
-                        style={{
-                            flex: 1, padding: '12px', borderRadius: '12px', border: 'none', cursor: 'pointer',
-                            background: feedback.liked ? '#f3e8ff' : 'transparent',
-                            color: feedback.liked ? '#8a2be2' : '#4b5563',
-                            fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                            transition: 'all 0.2s'
-                        }}
+                        aria-pressed={feedback.liked}
+                        aria-label={feedback.liked ? t('feedbackUi.unlikeAria') : t('feedbackUi.like')}
+                        className={cn('flex h-9 cursor-pointer items-center gap-2 rounded-lg border-none px-3 text-[0.88rem] font-semibold transition-colors duration-200',
+                            feedback.liked ? 'bg-primary-50 text-primary-700' : 'bg-transparent text-muted hover:bg-canvas hover:text-primary-700')}
                     >
                         <i className={feedback.liked ? "fas fa-heart" : "far fa-heart"}></i>
-                        <span>{feedback.liked ? 'Aimé' : 'J\'aime'}</span>
+                        <span>{feedback.likes}</span>
+                        <span className="max-sm:hidden">{feedback.liked ? t('feedbackUi.liked') : t('feedbackUi.like')}</span>
                     </button>
                     <button
                         onClick={() => {
@@ -420,19 +375,16 @@ export default function FeedbackCard({
                                 setShowCommentBox(false);
                             } else {
                                 setShowCommentBox(true);
-                                setViewMode('options');
+                                setViewMode('comments');
                             }
                         }}
-                        style={{
-                            flex: 1, padding: '12px', borderRadius: '12px', border: 'none', cursor: 'pointer',
-                            background: showCommentBox ? '#f3f4f6' : 'transparent',
-                            color: showCommentBox ? '#111' : '#4b5563',
-                            fontWeight: '700', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                            transition: 'all 0.2s'
-                        }}
+                        aria-expanded={showCommentBox}
+                        className={cn('flex h-9 cursor-pointer items-center gap-2 rounded-lg border-none px-3 text-[0.88rem] font-semibold transition-colors duration-200',
+                            showCommentBox ? 'bg-canvas text-strong' : 'bg-transparent text-muted hover:bg-canvas hover:text-body')}
                     >
-                        <i className="far fa-comments"></i>
-                        <span>Commentaires</span>
+                        <i className="far fa-comment"></i>
+                        <span>{feedback.commentCount ?? feedback.comments.length}</span>
+                        <span className="max-sm:hidden">{(feedback.commentCount ?? feedback.comments.length) > 1 ? t('feedbackUi.comments') : t('feedbackUi.comment')}</span>
                     </button>
                 </div>
 
@@ -445,63 +397,26 @@ export default function FeedbackCard({
                             exit={{ height: 0, opacity: 0 }}
                         >
                             {viewMode === 'options' ? (
-                                <div style={{
-                                    padding: '20px 0',
-                                    display: 'flex',
-                                    gap: '12px',
-                                    justifyContent: 'center'
-                                }}>
+                                <div className="flex flex-wrap justify-center gap-3 py-5">
                                     <button
                                         onClick={() => setViewMode('comments')}
-                                        style={{
-                                            padding: '10px 20px',
-                                            borderRadius: '12px',
-                                            border: '1px solid #e5e7eb',
-                                            background: 'white',
-                                            color: '#374151',
-                                            fontWeight: '600',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '8px',
-                                            fontSize: '0.9rem',
-                                            transition: 'background 0.2s',
-                                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                                        }}
-                                        onMouseOver={(e) => e.currentTarget.style.background = '#f9fafb'}
-                                        onMouseOut={(e) => e.currentTarget.style.background = 'white'}
+                                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-solid border-gray-200 bg-white px-5 py-2.5 text-[0.9rem] font-semibold text-gray-700 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-200 hover:bg-gray-50"
                                     >
-                                        <i className="fas fa-pen" style={{ color: '#8a2be2' }}></i>
+                                        <i className="fas fa-pen text-[#8a2be2]"></i>
                                         Écrire un commentaire
                                     </button>
                                     <button
                                         onClick={() => setViewMode('comments')}
-                                        style={{
-                                            padding: '10px 20px',
-                                            borderRadius: '12px',
-                                            border: '1px solid #e5e7eb',
-                                            background: 'white',
-                                            color: '#374151',
-                                            fontWeight: '600',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '8px',
-                                            fontSize: '0.9rem',
-                                            transition: 'background 0.2s',
-                                            boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                                        }}
-                                        onMouseOver={(e) => e.currentTarget.style.background = '#f9fafb'}
-                                        onMouseOut={(e) => e.currentTarget.style.background = 'white'}
+                                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-solid border-gray-200 bg-white px-5 py-2.5 text-[0.9rem] font-semibold text-gray-700 shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition-colors duration-200 hover:bg-gray-50"
                                     >
-                                        <i className="fas fa-list" style={{ color: '#8a2be2' }}></i>
+                                        <i className="fas fa-list text-[#8a2be2]"></i>
                                         Voir les commentaires
                                     </button>
                                 </div>
                             ) : (
                                 <CommentSection
                                     feedbackId={feedback.id}
-                                    onCommentCountChange={(count) => setFeedback(prev => ({ ...prev, comments: Array(count).fill(null) as any[] }))}
+                                    onCommentCountChange={(count) => setFeedback(prev => ({ ...prev, commentCount: count }))}
                                 />
                             )}
                         </motion.div>

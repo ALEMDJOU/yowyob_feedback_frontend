@@ -1,12 +1,16 @@
 'use client';
 
+import { viewerContextService } from '@/lib/services/viewer-context.service';
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from '@/components/I18nProvider';
 import Link from 'next/link';
 import { projectService, ProjectResponseDTO } from '@/lib/services/project.service';
-import { userService } from '@/lib/services';
+import { feedbackService } from '@/lib/services/feedback.service';
+import { formatFeedbackDate } from '@/lib/feedback-display';
+import { getLastVisit } from '@/lib/project-activity';
 import { useToast } from '@/components/ToastProvider';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import SmartImage, { DEFAULT_AVATAR } from '@/components/SmartImage';
 
 interface Project {
     id: string;
@@ -15,62 +19,19 @@ interface Project {
     avatar: string;
     membersCount: number;
     lastActivity: string;
+    /** Date ISO du dernier feedback (ou de création du projet s'il n'y en a pas) : sert au tri. */
+    lastActivityAt: string;
+    feedbackCount: number;
+    /** Feedbacks publiés depuis ma dernière visite du projet. */
     unread: number;
+    /** Mon pseudo (sert aux actions sur ma fiche de membre). */
+    myPseudo?: string;
+    /** Mon identité affichée sur mes feedbacks : alias animal ou pseudo choisi. */
+    myIdentity?: { name: string; emoji?: string | null; custom: boolean };
     role: 'admin' | 'invite';
     creatorUsername: string; // Username du créateur du groupe
     creatorId: string; // ID du créateur pour quitter le projet
 }
-
-const mockProjects: Project[] = [
-    {
-        id: "p1-bd-group",
-        name: "Groupe BD",
-        description: "Projet de base de données collaborative pour le suivi des tâches.",
-        avatar: "https://i.ibb.co/6P8N9zR/company-logo.png",
-        membersCount: 12,
-        lastActivity: "Actif il y a 10 min",
-        unread: 2,
-        role: 'admin',
-        creatorUsername: 'techinnov',
-        creatorId: 'mock-id-1'
-    },
-    {
-        id: "p2-kadea-stage",
-        name: "Stage Kadea",
-        description: "Accompagnement et suivi du stage chez Kadea Tech.",
-        avatar: "https://i.ibb.co/Qf983vG/avatar-placeholder.png",
-        membersCount: 5,
-        lastActivity: "Actif hier",
-        unread: 0,
-        role: 'invite',
-        creatorUsername: 'globalcorp',
-        creatorId: 'mock-id-2'
-    },
-    {
-        id: "p3-react-proj",
-        name: "Projet React",
-        description: "Développement d'une application React moderne avec TypeScript.",
-        avatar: "https://i.ibb.co/6P8N9zR/company-logo.png",
-        membersCount: 8,
-        lastActivity: "Actif lundi",
-        unread: 5,
-        role: 'admin',
-        creatorUsername: 'techinnov',
-        creatorId: 'mock-id-3'
-    },
-    {
-        id: "p4-support",
-        name: "Support Yowyob",
-        description: "Équipe de support client et assistance technique.",
-        avatar: "https://i.ibb.co/Qf983vG/avatar-placeholder.png",
-        membersCount: 15,
-        lastActivity: "Actif le 15/12",
-        unread: 0,
-        role: 'invite',
-        creatorUsername: 'designstudio',
-        creatorId: 'mock-id-4'
-    },
-];
 
 export default function ProjectsPage() {
     const { t } = useTranslation();
@@ -106,23 +67,37 @@ export default function ProjectsPage() {
 
     const loadProjects = async () => {
         try {
-            const [me, list] = await Promise.all([
-                userService.getCurrentUser(),
-                projectService.getUserProjects(),
-            ]);
+            viewerContextService.invalidate();
+            const viewer = await viewerContextService.get();
+            const me = viewer.user;
             setCurrentUser(me);
-            const mapped: Project[] = list.map((p: ProjectResponseDTO) => ({
-                id: p.project_name,
-                name: p.project_name,
-                description: p.description || '',
-                avatar: p.project_logo || 'https://i.ibb.co/Qf983vG/avatar-placeholder.png',
-                membersCount: p.number_of_members ?? 0,
-                lastActivity: new Date(p.creation_date_time).toLocaleDateString(),
-                unread: 0,
-                role: p.creator_id === (me as any).user_id ? 'admin' : 'invite',
-                creatorUsername: '',
-                creatorId: p.creator_id
+
+            // Statistiques de chaque projet à partir de ses feedbacks (chargés en parallèle)
+            const mapped: Project[] = await Promise.all(viewer.projects.map(async (p: ProjectResponseDTO) => {
+                const fbs = await feedbackService.getFeedbacksByProjectId(p.project_id).catch(() => []);
+                const dates = fbs.map(f => Date.parse(f.feedback_date_time)).filter(t => !Number.isNaN(t));
+                const last = dates.length ? Math.max(...dates) : null;
+                const lastVisit = me ? getLastVisit(me.user_id, p.project_id) : null;
+                const lastActivityAt = last ? new Date(last).toISOString() : p.creation_date_time;
+                return {
+                    id: p.project_name,
+                    name: p.project_name,
+                    description: p.description || '',
+                    avatar: p.project_logo || DEFAULT_AVATAR,
+                    membersCount: p.number_of_members ?? 0,
+                    lastActivity: last ? `Dernier feedback ${formatFeedbackDate(lastActivityAt)}` : 'Aucun feedback',
+                    lastActivityAt,
+                    feedbackCount: fbs.length,
+                    unread: lastVisit === null ? 0 : dates.filter(t => t > lastVisit).length,
+                    myPseudo: viewer.myPseudos.get(p.project_id),
+                    myIdentity: viewer.myIdentities.get(p.project_id),
+                    role: p.creator_id === me?.user_id ? 'admin' : 'invite',
+                    creatorUsername: '',
+                    creatorId: p.creator_id,
+                };
             }));
+            // Projets les plus actifs en premier
+            mapped.sort((x, y) => (Date.parse(y.lastActivityAt) || 0) - (Date.parse(x.lastActivityAt) || 0));
             setProjects(mapped);
         } catch (e) {
             console.error("Failed to load user projects", e);
@@ -138,6 +113,7 @@ export default function ProjectsPage() {
         if (!selectedProject) return;
         setIsActionLoading(true);
         try {
+            viewerContextService.invalidate();
             await projectService.deleteProject(selectedProject.name);
             showToast("Projet supprimé avec succès", "success");
             setProjects(prev => prev.filter(p => p.id !== selectedProject.id));
@@ -153,6 +129,7 @@ export default function ProjectsPage() {
         if (!selectedProject) return;
         setIsActionLoading(true);
         try {
+            viewerContextService.invalidate();
             await projectService.leaveProject(selectedProject.name, selectedProject.creatorId);
             showToast("Vous avez quitté le projet", "success");
             setProjects(prev => prev.filter(p => p.id !== selectedProject.id));
@@ -208,106 +185,36 @@ export default function ProjectsPage() {
 
     return (
         <>
-            <link rel="stylesheet" href="/projects.css" />
-            <link rel="stylesheet" href="/feed.css" />
 
-            <header className="content-header" style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '24px',
-                paddingBottom: '16px',
-                borderBottom: '1px solid #E5E7EB',
-                flexWrap: 'wrap',
-                gap: '16px'
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <i className="fas fa-layer-group" style={{ color: '#7C3AED', fontSize: '1.5rem' }}></i>
-                    <h1 style={{ color: '#1F2937', fontSize: '1.75rem', margin: 0, fontWeight: 700 }}>{t('sidebar.projects')}</h1>
+            <header className="flex justify-between items-center mb-6 pb-4 border-b border-solid border-b-[#E5E7EB] flex-wrap gap-4">
+                <div className="flex items-center gap-3">
+                    <i className="fas fa-layer-group text-[#7C3AED] text-[1.5rem]"></i>
+                    <h1 className="text-[#1F2937] text-[1.75rem] m-0 font-bold">{t('sidebar.projects')}</h1>
                 </div>
 
-                <div style={{ position: 'relative' }} ref={menuRef}>
-                    <button
+                <div className="relative" ref={menuRef}>
+                    <button className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border-none bg-brand px-5 text-[0.95rem] font-semibold text-white shadow-[0_8px_24px_-6px_rgba(106,27,154,0.4)] transition-all duration-200 hover:bg-brand-dark active:translate-y-px"
                         onClick={() => setShowMenu(!showMenu)}
-                        style={{
-                            backgroundColor: '#F3F4F6',
-                            border: '1.5px solid #000000',
-                            color: '#000000',
-                            width: '42px',
-                            height: '42px',
-                            borderRadius: '50%',
-                            fontSize: '1.5rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            padding: 0,
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                            fontWeight: 400,
-                            boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                        }}
-                        onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = '#E5E7EB';
-                            e.currentTarget.style.transform = 'scale(1.05)';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = '#F3F4F6';
-                            e.currentTarget.style.transform = 'scale(1)';
-                        }}
+                        aria-haspopup="menu"
+                        aria-expanded={showMenu}
                     >
-                        <span style={{ marginTop: '-2px' }}>+</span>
+                        <i className="fas fa-plus"></i>
+                        Nouveau projet
+                        <i className={`fas fa-chevron-down text-[0.7rem] transition-transform duration-200 ${showMenu ? 'rotate-180' : ''}`}></i>
                     </button>
 
                     {showMenu && (
-                        <div style={{
-                            position: 'absolute',
-                            right: 0,
-                            top: '52px',
-                            backgroundColor: 'white',
-                            minWidth: '220px',
-                            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-                            borderRadius: '10px',
-                            padding: '8px 0',
-                            zIndex: 100,
-                            border: '1px solid #E5E7EB',
-                            animation: 'fadeIn 0.2s ease-out'
-                        }}>
-                            <Link
+                        <div className="absolute right-0 top-13 bg-white min-w-55 shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-2px_rgba(0,0,0,0.05)] rounded-[10px] py-2 px-0 z-[100] border border-solid border-[#E5E7EB] animate-fade-in">
+                            <Link className="no-underline flex items-center py-3 px-4 text-[#1F2937] [transition:background-color_0.2s] cursor-pointer text-[0.95rem] font-medium hover:bg-[#F3F4F6]"
                                 href="/dashboard/project/create"
-                                style={{
-                                    textDecoration: 'none',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    padding: '12px 16px',
-                                    color: '#1F2937',
-                                    transition: 'background-color 0.2s',
-                                    cursor: 'pointer',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 500
-                                }}
-                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                             >
-                                <i className="fas fa-plus-circle" style={{ marginRight: '12px', color: '#7C3AED', width: '16px', textAlign: 'center' }}></i>
+                                <i className="fas fa-plus-circle mr-3 text-[#7C3AED] w-4 text-center"></i>
                                 Créer un projet
                             </Link>
-                            <Link
+                            <Link className="no-underline flex items-center py-3 px-4 text-[#1F2937] [transition:background-color_0.2s] cursor-pointer text-[0.95rem] font-medium hover:bg-[#F3F4F6]"
                                 href="/dashboard/project/join"
-                                style={{
-                                    textDecoration: 'none',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    padding: '12px 16px',
-                                    color: '#1F2937',
-                                    transition: 'background-color 0.2s',
-                                    cursor: 'pointer',
-                                    fontSize: '0.95rem',
-                                    fontWeight: 500
-                                }}
-                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                             >
-                                <i className="fas fa-user-plus" style={{ marginRight: '12px', color: '#7C3AED', width: '16px', textAlign: 'center' }}></i>
+                                <i className="fas fa-user-plus mr-3 text-[#7C3AED] w-4 text-center"></i>
                                 Rejoindre un projet
                             </Link>
                         </div>
@@ -315,12 +222,7 @@ export default function ProjectsPage() {
                 </div>
             </header>
 
-            <div className="project-list" style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                gap: '20px',
-                padding: '8px'
-            }}>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-5 p-2">
                 <ConfirmationModal
                     isOpen={isDeleteDialogOpen}
                     title="Supprimer le projet"
@@ -345,48 +247,33 @@ export default function ProjectsPage() {
 
                 {/* Modal d'édition simplifié */}
                 {isEditModalOpen && (
-                    <div style={{
-                        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-                        backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex',
-                        alignItems: 'center', justifyContent: 'center', zIndex: 1000
-                    }}>
-                        <div style={{
-                            backgroundColor: 'white', padding: '30px', borderRadius: '16px',
-                            width: '400px', maxWidth: '90%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)'
-                        }}>
-                            <h2 style={{ marginBottom: '20px', fontSize: '1.25rem' }}>Modifier le projet</h2>
-                            <div style={{ marginBottom: '15px' }}>
-                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.9rem', fontWeight: 600 }}>Nom du projet</label>
-                                <input
+                    <div className="fixed top-0 left-0 right-0 bottom-0 bg-[rgba(0,0,0,0.5)] flex items-center justify-center z-[1000]">
+                        <div className="bg-white p-7.5 rounded-2xl w-100 max-w-[90%] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1)]">
+                            <h2 className="mb-5 text-[1.25rem]">Modifier le projet</h2>
+                            <div className="mb-[15px]">
+                                <label className="block mb-[5px] text-[0.9rem] font-semibold">Nom du projet</label>
+                                <input className="w-full p-2.5 rounded-lg border border-solid border-[#E5E7EB]"
                                     type="text"
                                     value={editData.name}
                                     onChange={(e) => setEditData({ ...editData, name: e.target.value })}
-                                    style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #E5E7EB' }}
                                 />
                             </div>
-                            <div style={{ marginBottom: '25px' }}>
-                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.9rem', fontWeight: 600 }}>Description</label>
-                                <textarea
+                            <div className="mb-[25px]">
+                                <label className="block mb-[5px] text-[0.9rem] font-semibold">Description</label>
+                                <textarea className="w-full p-2.5 rounded-lg border border-solid border-[#E5E7EB] min-h-20"
                                     value={editData.description}
                                     onChange={(e) => setEditData({ ...editData, description: e.target.value })}
-                                    style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #E5E7EB', minHeight: '80px' }}
                                 />
                             </div>
-                            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-                                <button
+                            <div className="flex gap-2.5 justify-end">
+                                <button className="py-2.5 px-4 rounded-lg border border-solid border-[#E5E7EB] bg-white"
                                     onClick={() => setIsEditModalOpen(false)}
-                                    style={{ padding: '10px 16px', borderRadius: '8px', border: '1px solid #E5E7EB', background: 'white' }}
                                 >
                                     Annuler
                                 </button>
-                                <button
+                                <button className="py-2.5 px-4 rounded-lg border-none bg-[#7C3AED] text-white font-semibold disabled:opacity-70"
                                     onClick={handleUpdateProject}
                                     disabled={isActionLoading}
-                                    style={{
-                                        padding: '10px 16px', borderRadius: '8px', border: 'none',
-                                        background: '#7C3AED', color: 'white', fontWeight: 600,
-                                        opacity: isActionLoading ? 0.7 : 1
-                                    }}
                                 >
                                     {isActionLoading ? 'Enregistrement...' : 'Enregistrer'}
                                 </button>
@@ -397,44 +284,30 @@ export default function ProjectsPage() {
 
                 {/* Modal Changement de Pseudo */}
                 {isPseudoModalOpen && (
-                    <div style={{
-                        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-                        backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex',
-                        alignItems: 'center', justifyContent: 'center', zIndex: 1000
-                    }}>
-                        <div style={{
-                            backgroundColor: 'white', padding: '30px', borderRadius: '16px',
-                            width: '400px', maxWidth: '90%', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)'
-                        }}>
-                            <h2 style={{ marginBottom: '20px', fontSize: '1.25rem' }}>Changer mon pseudo</h2>
-                            <p style={{ marginBottom: '20px', color: '#6B7280', fontSize: '0.9rem' }}>
+                    <div className="fixed top-0 left-0 right-0 bottom-0 bg-[rgba(0,0,0,0.5)] flex items-center justify-center z-[1000]">
+                        <div className="bg-white p-7.5 rounded-2xl w-100 max-w-[90%] shadow-[0_20px_25px_-5px_rgba(0,0,0,0.1)]">
+                            <h2 className="mb-5 text-[1.25rem]">Changer mon pseudo</h2>
+                            <p className="mb-5 text-[#6B7280] text-[0.9rem]">
                                 Ce pseudo sera visible par les autres membres du projet <strong>{selectedProject?.name}</strong>.
                             </p>
-                            <div style={{ marginBottom: '25px' }}>
-                                <label style={{ display: 'block', marginBottom: '5px', fontSize: '0.9rem', fontWeight: 600 }}>Nouveau pseudo</label>
-                                <input
+                            <div className="mb-[25px]">
+                                <label className="block mb-[5px] text-[0.9rem] font-semibold">Nouveau pseudo</label>
+                                <input className="w-full p-2.5 rounded-lg border border-solid border-[#E5E7EB]"
                                     type="text"
                                     value={newPseudo}
                                     onChange={(e) => setNewPseudo(e.target.value)}
                                     placeholder="Entrez votre nouveau pseudo"
-                                    style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #E5E7EB' }}
                                 />
                             </div>
-                            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-                                <button
+                            <div className="flex gap-2.5 justify-end">
+                                <button className="py-2.5 px-4 rounded-lg border border-solid border-[#E5E7EB] bg-white"
                                     onClick={() => setIsPseudoModalOpen(false)}
-                                    style={{ padding: '10px 16px', borderRadius: '8px', border: '1px solid #E5E7EB', background: 'white' }}
                                 >
                                     Annuler
                                 </button>
-                                <button
+                                <button className="py-2.5 px-4 rounded-lg border-none bg-[#7C3AED] text-white font-semibold disabled:opacity-70"
                                     onClick={handleUpdatePseudo}
                                     disabled={isActionLoading || !newPseudo.trim()}
-                                    style={{
-                                        padding: '10px 16px', borderRadius: '8px', border: 'none',
-                                        background: '#7C3AED', color: 'white', fontWeight: 600,
-                                        opacity: isActionLoading || !newPseudo.trim() ? 0.7 : 1
-                                    }}
                                 >
                                     {isActionLoading ? 'Enregistrement...' : 'Enregistrer'}
                                 </button>
@@ -444,80 +317,35 @@ export default function ProjectsPage() {
                 )}
 
                 {projects.map((project) => (
-                    <Link key={project.id} href={`/dashboard/project/${project.id}`} style={{ textDecoration: 'none' }}>
-                        <div className="project-card" style={{
-                            background: 'white',
-                            borderRadius: '12px',
-                            padding: '20px',
-                            boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)',
-                            border: '1px solid #E5E7EB',
-                            transition: 'all 0.2s ease',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '16px',
-                            position: 'relative'
-                        }}
-                            onMouseEnter={(e) => {
-                                e.currentTarget.style.boxShadow = '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)';
-                                e.currentTarget.style.transform = 'translateY(-2px)';
-                            }}
-                            onMouseLeave={(e) => {
-                                e.currentTarget.style.boxShadow = '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)';
-                                e.currentTarget.style.transform = 'translateY(0)';
-                            }}
+                    <Link className="no-underline" key={project.id} href={`/dashboard/project/${encodeURIComponent(project.name)}`}>
+                        <div className="h-full bg-white hover:-translate-y-0.5 hover:shadow-[0_10px_20px_rgba(0,0,0,0.08)] rounded-xl p-5 shadow-[0_1px_3px_0_rgba(0,0,0,0.1),0_1px_2px_0_rgba(0,0,0,0.06)] border border-solid border-[#E5E7EB] transition-all duration-200 cursor-pointer flex flex-col gap-4 relative hover:shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1),0_4px_6px_-2px_rgba(0,0,0,0.05)] hover:[transform:translateY(-2px)]"
                         >
                             {/* Badge admin/invite */}
                             {project.role === 'admin' && (
-                                <div style={{
-                                    position: 'absolute',
-                                    top: '12px',
-                                    right: '12px',
-                                    backgroundColor: '#7C3AED',
-                                    color: 'white',
-                                    padding: '4px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 600,
-                                    textTransform: 'uppercase'
-                                }}>
+                                <div className="absolute top-3 right-3 bg-[#7C3AED] text-white py-1 px-2.5 rounded-md text-[0.7rem] font-semibold uppercase">
                                     Admin
                                 </div>
                             )}
 
                             {/* Menu 3 points verticaux */}
-                            <div
-                                style={{ position: 'absolute', top: '40px', right: '12px', zIndex: 10 }}
+                            <div className="absolute top-10 right-3 z-[10]"
                                 ref={activeProjectMenu === project.id ? projectMenuRef : null}
                             >
-                                <button
+                                <button className="bg-transparent border-none text-[#6B7280] cursor-pointer p-1.5 rounded-full flex items-center justify-center hover:bg-[#F3F4F6]"
                                     onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
                                         setActiveProjectMenu(activeProjectMenu === project.id ? null : project.id);
                                     }}
-                                    style={{
-                                        background: 'transparent', border: 'none', color: '#6B7280',
-                                        cursor: 'pointer', padding: '6px', borderRadius: '50%',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center'
-                                    }}
-                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                 >
                                     <i className="fas fa-ellipsis-v"></i>
                                 </button>
 
                                 {activeProjectMenu === project.id && (
-                                    <div style={{
-                                        position: 'absolute', right: 0, top: '100%',
-                                        backgroundColor: 'white', borderRadius: '8px',
-                                        boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
-                                        border: '1px solid #E5E7EB', minWidth: '160px',
-                                        padding: '4px', zIndex: 20
-                                    }}>
+                                    <div className="absolute right-0 top-full bg-white rounded-lg shadow-[0_10px_15px_-3px_rgba(0,0,0,0.1)] border border-solid border-[#E5E7EB] min-w-40 p-1 z-[20]">
                                         {project.role === 'admin' ? (
                                             <>
-                                                <button
+                                                <button className="w-full text-left py-2.5 px-3 rounded-md border-none bg-transparent flex items-center gap-2 cursor-pointer text-[0.9rem] text-[#1F2937] hover:bg-[#F3F4F6]"
                                                     onClick={(e) => {
                                                         e.preventDefault(); e.stopPropagation();
                                                         setSelectedProject(project);
@@ -525,36 +353,20 @@ export default function ProjectsPage() {
                                                         setIsEditModalOpen(true);
                                                         setActiveProjectMenu(null);
                                                     }}
-                                                    style={{
-                                                        width: '100%', textAlign: 'left', padding: '10px 12px',
-                                                        borderRadius: '6px', border: 'none', background: 'transparent',
-                                                        display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                                                        fontSize: '0.9rem', color: '#1F2937'
-                                                    }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                                 >
-                                                    <i className="fas fa-edit" style={{ color: '#4B5563' }}></i> Modifier
+                                                    <i className="fas fa-edit text-[#4B5563]"></i> Modifier
                                                 </button>
-                                                <button
+                                                <button className="w-full text-left py-2.5 px-3 rounded-md border-none bg-transparent flex items-center gap-2 cursor-pointer text-[0.9rem] text-[#EF4444] hover:bg-[#FEF2F2]"
                                                     onClick={(e) => {
                                                         e.preventDefault(); e.stopPropagation();
                                                         setSelectedProject(project);
                                                         setIsDeleteDialogOpen(true);
                                                         setActiveProjectMenu(null);
                                                     }}
-                                                    style={{
-                                                        width: '100%', textAlign: 'left', padding: '10px 12px',
-                                                        borderRadius: '6px', border: 'none', background: 'transparent',
-                                                        display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                                                        fontSize: '0.9rem', color: '#EF4444'
-                                                    }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#FEF2F2'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                                 >
                                                     <i className="fas fa-trash-alt"></i> Supprimer
                                                 </button>
-                                                <button
+                                                <button className="w-full text-left py-2.5 px-3 rounded-md border-none bg-transparent flex items-center gap-2 cursor-pointer text-[0.9rem] text-[#1F2937] hover:bg-[#F3F4F6]"
                                                     onClick={(e) => {
                                                         e.preventDefault(); e.stopPropagation();
                                                         setSelectedProject(project);
@@ -562,21 +374,13 @@ export default function ProjectsPage() {
                                                         setIsPseudoModalOpen(true);
                                                         setActiveProjectMenu(null);
                                                     }}
-                                                    style={{
-                                                        width: '100%', textAlign: 'left', padding: '10px 12px',
-                                                        borderRadius: '6px', border: 'none', background: 'transparent',
-                                                        display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                                                        fontSize: '0.9rem', color: '#1F2937'
-                                                    }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                                 >
-                                                    <i className="fas fa-user-edit" style={{ color: '#4B5563' }}></i> Changer mon pseudo
+                                                    <i className="fas fa-user-edit text-[#4B5563]"></i> Changer mon pseudo
                                                 </button>
                                             </>
                                         ) : (
                                             <>
-                                                <button
+                                                <button className="w-full text-left py-2.5 px-3 rounded-md border-none bg-transparent flex items-center gap-2 cursor-pointer text-[0.9rem] text-[#1F2937] hover:bg-[#F3F4F6]"
                                                     onClick={(e) => {
                                                         e.preventDefault(); e.stopPropagation();
                                                         setSelectedProject(project);
@@ -584,32 +388,16 @@ export default function ProjectsPage() {
                                                         setIsPseudoModalOpen(true);
                                                         setActiveProjectMenu(null);
                                                     }}
-                                                    style={{
-                                                        width: '100%', textAlign: 'left', padding: '10px 12px',
-                                                        borderRadius: '6px', border: 'none', background: 'transparent',
-                                                        display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                                                        fontSize: '0.9rem', color: '#1F2937'
-                                                    }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#F3F4F6'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                                 >
-                                                    <i className="fas fa-user-edit" style={{ color: '#4B5563' }}></i> Changer mon pseudo
+                                                    <i className="fas fa-user-edit text-[#4B5563]"></i> Changer mon pseudo
                                                 </button>
-                                                <button
+                                                <button className="w-full text-left py-2.5 px-3 rounded-md border-none bg-transparent flex items-center gap-2 cursor-pointer text-[0.9rem] text-[#EF4444] hover:bg-[#FEF2F2]"
                                                     onClick={(e) => {
                                                         e.preventDefault(); e.stopPropagation();
                                                         setSelectedProject(project);
                                                         setIsLeaveDialogOpen(true);
                                                         setActiveProjectMenu(null);
                                                     }}
-                                                    style={{
-                                                        width: '100%', textAlign: 'left', padding: '10px 12px',
-                                                        borderRadius: '6px', border: 'none', background: 'transparent',
-                                                        display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-                                                        fontSize: '0.9rem', color: '#EF4444'
-                                                    }}
-                                                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#FEF2F2'}
-                                                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                                                 >
                                                     <i className="fas fa-sign-out-alt"></i> Quitter le groupe
                                                 </button>
@@ -620,92 +408,50 @@ export default function ProjectsPage() {
                             </div>
 
                             {/* Header avec avatar et nom */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                                <img
+                            <div className="flex items-center gap-3.5">
+                                <SmartImage className="size-15 shrink-0 rounded-xl border-2 border-solid border-[#E5E7EB] object-cover"
                                     src={project.avatar}
                                     alt={project.name}
-                                    style={{
-                                        width: '60px',
-                                        height: '60px',
-                                        borderRadius: '12px',
-                                        objectFit: 'cover',
-                                        border: '2px solid #E5E7EB'
-                                    }}
+                                    width={60}
+                                    height={60}
                                 />
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <h3 style={{
-                                        margin: 0,
-                                        color: '#1F2937',
-                                        fontSize: '1.1rem',
-                                        fontWeight: 700,
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap'
-                                    }}>
+                                <div className="flex-1 min-w-0">
+                                    <h3 className="m-0 text-[#1F2937] text-[1.1rem] font-bold overflow-hidden text-ellipsis whitespace-nowrap">
                                         {project.name}
                                     </h3>
-                                    <p style={{
-                                        margin: '4px 0 0 0',
-                                        color: '#6B7280',
-                                        fontSize: '0.85rem',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '6px'
-                                    }}>
-                                        <i className="fas fa-users" style={{ fontSize: '0.8rem' }}></i>
-                                        {project.membersCount} membres
+                                    <p className="mt-1 mb-0 mx-0 text-[#6B7280] text-[0.85rem] flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <span className="flex items-center gap-1.5">
+                                            <i className="fas fa-users text-[0.8rem]"></i>
+                                            {project.membersCount} membre{project.membersCount > 1 ? 's' : ''}
+                                        </span>
+                                        <span className="flex items-center gap-1.5">
+                                            <i className="far fa-comment-dots text-[0.8rem]"></i>
+                                            {project.feedbackCount} feedback{project.feedbackCount > 1 ? 's' : ''}
+                                        </span>
                                     </p>
+                                    {project.myIdentity && (
+                                        <p className="mt-1 mb-0 flex items-center gap-1 text-[0.78rem] text-[#9CA3AF]" title={project.myIdentity.custom ? 'Pseudo choisi' : 'Identité anonyme automatique'}>
+                                            {project.myIdentity.custom ? 'Votre pseudo' : 'Votre identité'} :
+                                            <span className="font-semibold text-brand">{project.myIdentity.emoji ? `${project.myIdentity.emoji} ` : ''}{project.myIdentity.name}</span>
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
                             {/* Description */}
-                            <p style={{
-                                color: '#6B7280',
-                                fontSize: '0.9rem',
-                                margin: 0,
-                                lineHeight: 1.5,
-                                overflow: 'hidden',
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                textOverflow: 'ellipsis'
-                            }}>
+                            <p className="text-[#6B7280] text-[0.9rem] m-0 leading-[1.5] overflow-hidden [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] text-ellipsis">
                                 {project.description}
                             </p>
 
                             {/* Footer avec activité et notifications */}
-                            <div style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                paddingTop: '12px',
-                                borderTop: '1px solid #F3F4F6'
-                            }}>
-                                <span style={{
-                                    fontSize: '0.8rem',
-                                    color: '#9CA3AF',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px'
-                                }}>
+                            <div className="flex justify-between items-center pt-3 border-t border-solid border-t-[#F3F4F6]">
+                                <span className="text-[0.8rem] text-[#9CA3AF] flex items-center gap-1.5">
                                     <i className="far fa-clock"></i>
                                     {project.lastActivity}
                                 </span>
 
                                 {project.unread > 0 && (
-                                    <span style={{
-                                        background: '#EF4444',
-                                        color: 'white',
-                                        minWidth: '24px',
-                                        height: '24px',
-                                        padding: '0 8px',
-                                        borderRadius: '12px',
-                                        fontSize: '0.75rem',
-                                        fontWeight: 700,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    }}>
+                                    <span title={`${project.unread} nouveau(x) feedback(s) depuis votre dernière visite`} className="bg-[#EF4444] text-white min-w-6 h-6 py-0 px-2 rounded-xl text-[0.75rem] font-bold flex items-center justify-center">
                                         {project.unread}
                                     </span>
                                 )}

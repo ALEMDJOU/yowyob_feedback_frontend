@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { passwordResetService } from '@/lib/services';
+import { authCard, authInput, authLabel, authPage, authSubmit, btnPrimary, cn } from '@/lib/ui';
 import { useToast } from '@/components/ToastProvider';
 
 export default function ForgotPasswordPage() {
@@ -43,41 +44,41 @@ export default function ForgotPasswordPage() {
     };
 
     return (
-        <div className="auth-page">
+        <div className={authPage}>
             <AnimatePresence mode="wait">
                 {!isSubmitted ? (
                     <motion.div
                         key="form-view"
-                        className="auth-card"
+                        className={authCard}
                         variants={containerVariants}
                         initial="hidden"
                         animate="visible"
                         exit={{ opacity: 0, scale: 0.95 }}
                     >
-                        <motion.div variants={itemVariants} style={{ textAlign: 'center', marginBottom: '15px' }}>
-                            <Image src="/images/logo.jpg" alt="Logo" width={60} height={60} style={{ borderRadius: '50%', objectFit: 'cover' }} />
+                        <motion.div variants={itemVariants} className="mb-[15px] text-center">
+                            <Image src="/images/logo.jpg" alt="Logo" width={60} height={60} priority className="inline-block rounded-full object-cover" />
                         </motion.div>
 
-                        <motion.h2 variants={itemVariants} style={{ textAlign: 'center', marginBottom: '10px', color: '#6A1B9A', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                        <motion.h2 variants={itemVariants} className="mb-2.5 flex items-center justify-center gap-2 text-center text-[1.5em] font-bold text-brand">
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <path d="M12 1a10 10 0 100 20 10 10 0 000-20zm1 15h-2v-2h2v2zm0-4h-2V6h2v6z" fill="#6A1B9A" />
                             </svg>
                             Mot de passe oublié
                         </motion.h2>
 
-                        <motion.p variants={itemVariants} style={{ textAlign: 'center', color: '#666', fontSize: '0.9em', marginBottom: '20px' }}>
+                        <motion.p variants={itemVariants} className="mb-5 text-center text-[0.9em] text-[#666]">
                             Entrez votre email pour recevoir un lien de récupération.
                         </motion.p>
 
                         {/* Erreurs gérées par Toasts */}
 
                         <form onSubmit={handleRequestReset}>
-                            <motion.div variants={itemVariants} className="auth-form-group">
-                                <label htmlFor="email">Email</label>
+                            <motion.div variants={itemVariants} className="mb-5">
+                                <label htmlFor="email" className={authLabel}>Email</label>
                                 <input
                                     type="email"
                                     id="email"
-                                    className="auth-form-control"
+                                    className={authInput}
                                     placeholder="votre@email.com"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
@@ -90,29 +91,19 @@ export default function ForgotPasswordPage() {
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.98 }}
                                 type="submit"
-                                className="btn btn-primary"
-                                style={{
-                                    width: '100%',
-                                    padding: '12px',
-                                    backgroundColor: '#6A1B9A',
-                                    color: 'white',
-                                    border: 'none',
-                                    borderRadius: '8px',
-                                    cursor: loading ? 'not-allowed' : 'pointer',
-                                    boxShadow: '0 4px 15px rgba(106, 27, 154, 0.2)'
-                                }}
+                                className={cn(authSubmit, 'rounded-lg! p-3! font-semibold! shadow-[0_4px_15px_rgba(106,27,154,0.2)]')}
                                 disabled={loading}
                             >
                                 {loading ? (
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ animation: 'spin 1s linear infinite' }}>
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="animate-spin">
                                             <circle cx="12" cy="12" r="10" stroke="#6A1B9A" strokeWidth="4" opacity="0.3" />
                                             <path d="M22 12a10 10 0 00-10-10" stroke="#6A1B9A" strokeWidth="4" />
                                         </svg>
                                         Envoi en cours...
                                     </span>
                                 ) : (
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                    <span className="inline-flex items-center gap-1.5">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                             <path d="M22 2L11 13" stroke="#6A1B9A" strokeWidth="2" />
                                             <path d="M22 2l-7 20-4-9-9-4 20-7z" stroke="#6A1B9A" strokeWidth="2" fill="none" />
@@ -123,8 +114,8 @@ export default function ForgotPasswordPage() {
                             </motion.button>
                         </form>
 
-                        <motion.div variants={itemVariants} style={{ marginTop: '20px', textAlign: 'center' }}>
-                            <Link href="/auth/login" style={{ color: '#6A1B9A', fontWeight: '600', textDecoration: 'none', fontSize: '0.9em' }}>
+                        <motion.div variants={itemVariants} className="mt-5 text-center">
+                            <Link href="/auth/login" className="text-[0.9em] font-semibold text-brand no-underline">
                                 ← Retour à la connexion
                             </Link>
                         </motion.div>
@@ -133,32 +124,31 @@ export default function ForgotPasswordPage() {
                     /* VUE SUCCÈS ANIMÉE */
                     <motion.div
                         key="success-view"
-                        className="auth-card"
+                        className={cn(authCard, 'text-center')}
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        style={{ textAlign: 'center' }}
                     >
                         <motion.div
                             initial={{ scale: 0 }}
                             animate={{ scale: 1, rotate: 360 }}
                             transition={{ type: "spring", stiffness: 260, damping: 20 }}
-                            style={{ marginBottom: '20px' }}
+                            className="mb-5 flex justify-center"
                         >
                             <svg width="58" height="58" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <path d="M4 4h16a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z" stroke="#6A1B9A" strokeWidth="2" fill="none" />
                                 <path d="M22 6l-10 7L2 6" stroke="#6A1B9A" strokeWidth="2" fill="none" />
                             </svg>
                         </motion.div>
-                        <h2 style={{ color: '#6A1B9A', marginBottom: '15px' }}>Vérifiez vos emails</h2>
-                        <p style={{ color: '#666', lineHeight: '1.5', marginBottom: '25px' }}>
+                        <h2 className="mb-[15px] text-[1.5em] font-bold text-brand">Vérifiez vos emails</h2>
+                        <p className="mb-[25px] leading-normal text-[#666]">
                             Un lien a été envoyé à <strong>{email}</strong>.
                         </p>
-                        <Link href="/auth/login" className="btn btn-primary" style={{ display: 'block', textDecoration: 'none', padding: '12px', backgroundColor: '#6A1B9A', color: '#fff', borderRadius: '8px' }}>
+                        <Link href="/auth/login" className={cn(btnPrimary, 'block rounded-lg! p-3! text-white no-underline')}>
                             Retour à la connexion
                         </Link>
                         <button
                             onClick={() => setIsSubmitted(false)}
-                            style={{ background: 'none', border: 'none', color: '#6A1B9A', marginTop: '20px', cursor: 'pointer', fontSize: '0.9em' }}
+                            className="mt-5 cursor-pointer border-none bg-transparent text-[0.9em] text-brand"
                         >
                             Renvoyer l'email
                         </button>

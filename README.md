@@ -61,9 +61,9 @@ Créez un fichier .env.local à la racine (recommandé pour vos valeurs locales)
 NEXT_PUBLIC_SUPABASE_URL=...        # https://<id>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 
-# URL du backend exposant l’API (utilisée par lib/api-client.ts)
-# En dev, un proxy Next peut rediriger /api/v1 vers votre backend
-NEXT_PUBLIC_API_URL=/api/v1
+# URL ABSOLUE du backend, avec /api/v1 : le rewrite de next.config.ts envoie
+# /api/v1/* vers ${NEXT_PUBLIC_API_URL}/*. Ne PAS mettre « /api/v1 » seul.
+NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
 
 # Clé Groq pour l’assistant YowBot
 GROQ_API_KEY=...
@@ -71,10 +71,10 @@ GROQ_API_KEY=...
 
 Remarques:
 - lib/supabase.ts lit NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY.
-- lib/api-client.ts lit NEXT_PUBLIC_API_URL (fallback: http://localhost:8080/api/v1).
+- lib/api-client.ts appelle toujours /api/v1 en relatif ; next.config.ts réécrit ces appels vers NEXT_PUBLIC_API_URL.
 - app/api/chat/route.ts lit GROQ_API_KEY.
 
-Un fichier .env d’exemple peut exister dans le dépôt, adaptez-le à votre contexte et privilégiez .env.local pour vos secrets.
+Copiez `.env.example` en `.env.local` et complétez les valeurs (ne commitez jamais `.env.local`).
 
 ## Scripts NPM
 ```bash
@@ -119,7 +119,7 @@ scripts/i18n-helper.js     # utilitaires CLI i18n
 
 ### API Backend (Auth, etc.)
 - Client HTTP: lib/api-client.ts
-  - Base URL: NEXT_PUBLIC_API_URL (ex: /api/v1 via proxy Next en dev)
+  - Base URL: /api/v1 (relatif), réécrit par next.config.ts vers NEXT_PUBLIC_API_URL (ex: http://localhost:8080/api/v1)
   - Auth: JWT stocké dans localStorage sous la clé yowyob_token (voir lib/services/jwt.service.ts)
 - Services principaux: lib/services/auth.service.ts, password-reset.service.ts, two-factor.service.ts, user.service.ts
 

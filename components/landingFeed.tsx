@@ -5,6 +5,7 @@ import { useTranslation } from './I18nProvider';
 import { landingfeedService } from '../lib/services/landingfeed.service';
 import LandingFeedbackCard from './LandingFeedbackCard';
 import { FeedbackData } from './FeedbackCard';
+import { toFeedbackList } from '../lib/feedback-display';
 
 // Split an array into chunks of n
 function chunk<T>(arr: T[], n: number): T[][] {
@@ -27,24 +28,7 @@ const LandingFeed = () => {
             try {
                 const data = await landingfeedService.getAllFeedbacks();
 
-                const mapped: FeedbackData[] = data.map(fb => ({
-                    id: fb.feedback_id,
-                    content: fb.content,
-                    createdAt: fb.feedback_date_time,
-                    likes: fb.number_of_likes,
-                    liked: false,
-                    comments: [],
-                    attachments: fb.attachments,
-                    project: { id: fb.target_project_id, name: fb.project_name },
-                    author: { name: fb.member_pseudo, avatar: fb.project_logo || '' },
-                    type: 'person',
-                }));
-
-                const sorted = mapped.sort(
-                    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-                );
-
-                setFeedbacks(sorted);
+                setFeedbacks(toFeedbackList(data));
             } catch (error) {
                 console.error('Failed to fetch landing feedbacks:', error);
             } finally {
@@ -75,14 +59,8 @@ const LandingFeed = () => {
 
     if (loading) {
         return (
-            <section style={{ padding: '80px 0', background: '#080614', textAlign: 'center' }}>
-                <div style={{
-                    display: 'inline-block', width: '44px', height: '44px',
-                    border: '4px solid rgba(142, 36, 170, 0.15)',
-                    borderTopColor: '#8E24AA', borderRadius: '50%',
-                    animation: 'spin 0.9s linear infinite',
-                }} />
-                <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            <section className="bg-[#080614] py-20 text-center">
+                <div className="inline-block size-11 animate-[spin_0.9s_linear_infinite] rounded-full border-4 border-solid border-brand-light/15 border-t-brand-light" />
             </section>
         );
     }
@@ -91,123 +69,54 @@ const LandingFeed = () => {
 
     const currentGroup = groups[current] || [];
 
-    return (
-        <section
-            id="landing-feed"
-            style={{
-                background: 'linear-gradient(180deg, #080614 0%, #0d0924 100%)',
-                padding: '90px 0',
-                position: 'relative',
-                overflow: 'hidden',
-            }}
-        >
-            {/* Ambient glow blobs */}
-            <div style={{
-                position: 'absolute', top: '10%', left: '5%', width: '400px', height: '400px',
-                background: 'radial-gradient(circle, rgba(106,27,154,0.12) 0%, transparent 70%)',
-                borderRadius: '50%', pointerEvents: 'none',
-            }} />
-            <div style={{
-                position: 'absolute', bottom: '10%', right: '5%', width: '350px', height: '350px',
-                background: 'radial-gradient(circle, rgba(142,36,170,0.10) 0%, transparent 70%)',
-                borderRadius: '50%', pointerEvents: 'none',
-            }} />
+    const goTo = (i: number) => {
+        setVisible(false);
+        setTimeout(() => { setCurrent(i); setVisible(true); }, 500);
+    };
 
-            <div className="container" style={{ position: 'relative', zIndex: 1 }}>
-                {/* ─── Header ─── */}
-                <div style={{ textAlign: 'center', marginBottom: '55px' }}>
-                    <span style={{
-                        display: 'inline-block',
-                        background: 'rgba(142,36,170,0.15)',
-                        border: '1px solid rgba(142,36,170,0.35)',
-                        color: '#c084fc', borderRadius: '30px',
-                        padding: '6px 18px', fontSize: '0.8rem',
-                        fontWeight: 700, letterSpacing: '1.5px',
-                        textTransform: 'uppercase', marginBottom: '20px',
-                    }}>
-                        Communauté
+    return (
+        <section id="landing-feed" className="relative overflow-hidden bg-linear-to-b from-[#080614] to-[#0d0924] py-[90px] max-md:py-[60px]">
+            {/* Halos d'ambiance */}
+            <div className="pointer-events-none absolute left-[5%] top-[10%] size-[400px] rounded-full bg-radial from-brand/12 to-transparent to-70% max-md:size-[250px]" />
+            <div className="pointer-events-none absolute bottom-[10%] right-[5%] size-[350px] rounded-full bg-radial from-brand-light/10 to-transparent to-70% max-md:size-[220px]" />
+
+            <div className="relative z-[1] mx-auto max-w-[1200px] px-5">
+                {/* ─── En-tête ─── */}
+                <div className="mb-[55px] text-center max-md:mb-10">
+                    <span className="mb-5 inline-block rounded-[30px] border border-solid border-brand-light/35 bg-brand-light/15 px-[18px] py-1.5 text-[0.8rem] font-bold uppercase tracking-[1.5px] text-[#c084fc]">
+                        {t('landing.communityBadge')}
                     </span>
-                    <h2 style={{
-                        fontSize: 'clamp(1.8rem, 4vw, 2.8rem)',
-                        fontWeight: 800, color: '#ffffff',
-                        marginBottom: '14px', letterSpacing: '-0.5px',
-                    }}>
+                    <h2 className="mb-3.5 text-[clamp(1.8rem,4vw,2.8rem)] font-extrabold tracking-[-0.5px] text-white">
                         {t('landing.latestFeedbacks')}
                     </h2>
-                    <p style={{
-                        color: 'rgba(200,180,230,0.65)',
-                        fontSize: '1.05rem', maxWidth: '580px',
-                        margin: '0 auto', lineHeight: 1.7,
-                    }}>
+                    <p className="mx-auto max-w-[580px] text-[1.05rem] leading-[1.7] text-[rgba(200,180,230,0.65)]">
                         {t('landing.latestFeedbacksDesc')}
                     </p>
                 </div>
 
-                {/* ─── Cards Group (slides as a unit via opacity + translateY) ─── */}
-                <div
-                    style={{
-                        opacity: visible ? 1 : 0,
-                        transform: visible ? 'translateY(0)' : 'translateY(18px)',
-                        transition: 'opacity 0.5s ease, transform 0.5s ease',
-                    }}
-                >
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, 1fr)',
-                        gap: '24px',
-                    }}
-                        className="lf-grid"
-                    >
+                {/* ─── Groupe de cartes (fondu + glissement) ─── */}
+                <div className={`transition-[opacity,transform] duration-500 ease-[ease] ${visible ? 'translate-y-0 opacity-100' : 'translate-y-[18px] opacity-0'}`}>
+                    <div className="grid grid-cols-3 gap-6 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1">
                         {currentGroup.map((fb, idx) => (
-                            <div key={fb.id + '-' + idx}>
-                                <LandingFeedbackCard data={fb} />
-                            </div>
+                            <LandingFeedbackCard key={fb.id + '-' + idx} data={fb} />
                         ))}
                     </div>
                 </div>
 
-                {/* ─── Dot indicators ─── */}
+                {/* ─── Indicateurs ─── */}
                 {totalGroups > 1 && (
-                    <div style={{
-                        display: 'flex', justifyContent: 'center',
-                        gap: '10px', marginTop: '44px',
-                    }}>
+                    <div className="mt-11 flex justify-center gap-2.5">
                         {groups.map((_, i) => (
                             <button
                                 key={i}
-                                onClick={() => {
-                                    setVisible(false);
-                                    setTimeout(() => { setCurrent(i); setVisible(true); }, 500);
-                                }}
+                                onClick={() => goTo(i)}
                                 aria-label={`Groupe ${i + 1}`}
-                                style={{
-                                    width: i === current ? '28px' : '10px',
-                                    height: '10px',
-                                    borderRadius: '5px',
-                                    background: i === current
-                                        ? '#8E24AA'
-                                        : 'rgba(142,36,170,0.3)',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.4s ease',
-                                    padding: 0,
-                                }}
+                                className={`h-2.5 cursor-pointer rounded-[5px] border-none p-0 transition-all duration-400 ease-[ease] ${i === current ? 'w-7 bg-brand-light' : 'w-2.5 bg-brand-light/30'}`}
                             />
                         ))}
                     </div>
                 )}
             </div>
-
-            {/* ─── Responsive styles ─── */}
-            <style>{`
-                @keyframes spin { to { transform: rotate(360deg); } }
-                @media (max-width: 900px) {
-                    .lf-grid { grid-template-columns: repeat(2, 1fr) !important; }
-                }
-                @media (max-width: 560px) {
-                    .lf-grid { grid-template-columns: 1fr !important; }
-                }
-            `}</style>
         </section>
     );
 };

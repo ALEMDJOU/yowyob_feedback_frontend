@@ -9,7 +9,10 @@ const fs = require('fs');
 const path = require('path');
 
 const LOCALES_DIR = path.join(__dirname, '../locales');
-const SUPPORTED_LOCALES = ['fr', 'en', 'es', 'de'];
+// Langues détectées à partir des fichiers présents dans locales/ (évite de planter sur un fichier absent)
+const SUPPORTED_LOCALES = fs.readdirSync(LOCALES_DIR)
+  .filter(f => /^[a-z]{2}\.json$/.test(f))
+  .map(f => f.replace('.json', ''));
 
 // Afficher le menu
 function showMenu() {

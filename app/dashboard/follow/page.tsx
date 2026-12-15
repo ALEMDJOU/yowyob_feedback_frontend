@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from '@/components/I18nProvider';
 import { subscriptionService } from '@/lib/services/subscription.service';
 import { PersonDTO, SubscriptionStatsDTO } from '@/lib/types/api';
-import Image from 'next/image';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -17,6 +16,8 @@ import {
     Search,
     UserCheck
 } from 'lucide-react';
+import SmartImage from '@/components/SmartImage';
+import { cn } from '@/lib/ui';
 
 type TabType = 'followers' | 'following';
 
@@ -110,194 +111,23 @@ export default function FollowPage() {
         <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="follow-page-container"
-            style={{ maxWidth: '800px', margin: '0 auto', padding: '40px 20px' }}
+            className="mx-auto my-0 max-w-200 px-3 py-[15px] min-[480px]:px-5 min-[480px]:py-[25px] md:px-[25px] md:py-8 lg:px-5 lg:py-10"
         >
-            <style jsx>{`
-                /* Base Styles with Fluid Typography */
-                .follow-page-container {
-                    --container-padding: clamp(15px, 4vw, 40px);
-                    --gap-small: clamp(12px, 2vw, 16px);
-                    --gap-medium: clamp(16px, 3vw, 20px);
-                    --gap-large: clamp(20px, 4vw, 32px);
-                }
-
-                .stats-grid {
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-                    gap: var(--gap-medium);
-                    margin-bottom: var(--gap-large);
-                }
-
-                .user-card {
-                    display: grid;
-                    grid-template-columns: auto 1fr auto;
-                    align-items: center;
-                    gap: var(--gap-medium);
-                    padding: clamp(12px, 3vw, 20px);
-                    background: var(--card-bg);
-                    border-radius: clamp(12px, 2vw, 20px);
-                    border: 1px solid var(--border-color);
-                    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
-                    transition: all 0.2s ease;
-                    min-height: 80px;
-                }
-
-                /* Mobile First: 320px - 479px (Small Phones) */
-                @media (max-width: 479px) {
-                    .follow-page-container {
-                        padding: 15px 12px !important;
-                    }
-
-                    .stats-grid {
-                        grid-template-columns: 1fr;
-                        gap: 12px;
-                    }
-
-                    .header-title {
-                        flex-direction: column;
-                        gap: 12px !important;
-                        text-align: center;
-                    }
-
-                    .header-title h1 {
-                        font-size: 22px !important;
-                        line-height: 1.2 !important;
-                    }
-
-                    .user-card {
-                        grid-template-columns: auto 1fr;
-                        grid-template-rows: auto auto;
-                        gap: 12px 10px;
-                        padding: 12px;
-                    }
-
-                    .user-card button {
-                        flex: 1;
-                        padding: 10px 12px !important;
-                        margin: 0 !important;
-                        min-height: 44px;
-                        font-size: 13px !important;
-                    }
-
-                    .load-more-button {
-                        width: 100%;
-                        padding: 12px 20px !important;
-                    }
-                }
-
-                /* Tablet Portrait: 480px - 767px */
-                @media (min-width: 480px) and (max-width: 767px) {
-                    .follow-page-container {
-                        padding: 25px 20px !important;
-                    }
-
-                    .stats-grid {
-                        grid-template-columns: repeat(2, 1fr);
-                        gap: 16px;
-                    }
-
-                    .header-title h1 {
-                        font-size: 26px !important;
-                    }
-
-                    .user-card {
-                        padding: 16px;
-                    }
-                }
-
-                /* Tablet Landscape & Small Desktop: 768px - 1023px */
-                @media (min-width: 768px) and (max-width: 1023px) {
-                    .follow-page-container {
-                        padding: 32px 25px !important;
-                    }
-
-                    .stats-grid {
-                        grid-template-columns: repeat(2, 1fr);
-                        gap: 18px;
-                    }
-
-                    .header-title h1 {
-                        font-size: 28px !important;
-                    }
-
-                    .user-card {
-                        padding: 18px;
-                    }
-                }
-
-                /* Large Desktop: 1024px+ */
-                @media (min-width: 1024px) {
-                    .follow-page-container {
-                        padding: 40px 20px !important;
-                    }
-
-                    .stats-grid {
-                        grid-template-columns: repeat(2, 1fr);
-                        gap: 20px;
-                    }
-
-                    .user-card:hover {
-                        transform: translateX(4px);
-                        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-                    }
-                }
-
-                /* Landscape Orientation Specific */
-                @media (max-height: 600px) and (orientation: landscape) {
-                    .follow-page-container {
-                        padding: 20px 15px !important;
-                    }
-
-                    .stats-grid {
-                        margin-bottom: 20px;
-                    }
-                }
-
-                /* Reduced Motion */
-                @media (prefers-reduced-motion: reduce) {
-                    .user-card {
-                        transition: none !important;
-                    }
-                }
-
-                /* Dark Mode Optimization */
-                @media (prefers-color-scheme: dark) {
-                    .user-card {
-                        box-shadow: 0 2px 12px rgba(0,0,0,0.3);
-                    }
-                }
-            `}</style>
 
             {/* Header épuré */}
-            <div className="content-header" style={{ marginBottom: '40px' }}>
-                <div className="header-title" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <div style={{
-                        background: 'linear-gradient(135deg, var(--primary-color), var(--primary-hover))',
-                        padding: '12px',
-                        borderRadius: '16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxShadow: '0 8px 16px rgba(var(--primary-rgb), 0.2)'
-                    }}>
+            <div className="mb-10 max-md:mb-6">
+                <div className="flex items-center gap-4 max-[479px]:flex-col max-[479px]:gap-3 max-[479px]:text-center">
+                    <div className="bg-[linear-gradient(135deg,#6A1B9A,#8E24AA)] p-3 rounded-2xl flex items-center justify-center shadow-[0_8px_16px_rgba(106,27,154,0.2)]">
                         <Bell size={28} color="white" />
                     </div>
-                    <h1 style={{
-                        fontSize: '32px',
-                        fontWeight: '800',
-                        margin: 0,
-                        background: 'linear-gradient(to right, var(--text-main), var(--text-secondary))',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent'
-                    }}>
+                    <h1 className="m-0 bg-linear-to-r from-[#111827] to-[#6B7280] bg-clip-text text-[22px] font-extrabold leading-[1.2] text-transparent min-[480px]:text-[26px] md:text-[28px] lg:text-[32px]">
                         {t('follow.title')}
                     </h1>
                 </div>
             </div>
 
             {/* Stats Section */}
-            <div className="stats-grid">
+            <div className="mb-[clamp(20px,4vw,32px)] grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 min-[480px]:gap-4 md:gap-[18px] lg:gap-5">
                 {[
                     { id: 'followers', label: t('follow.followers'), count: stats?.followersCount || 0, icon: <UserCheck size={18} /> },
                     { id: 'following', label: t('follow.following'), count: stats?.followingCount || 0, icon: <UserPlus size={18} /> }
@@ -308,50 +138,16 @@ export default function FollowPage() {
                             key={idx}
                             whileHover={{ y: -5, boxShadow: '0 12px 20px -5px rgba(0,0,0,0.1)' }}
                             onClick={() => setActiveTab(stat.id as TabType)}
-                            style={{
-                                background: isActive ? 'rgba(var(--primary-rgb), 0.05)' : 'var(--card-bg)',
-                                padding: '24px',
-                                borderRadius: '24px',
-                                textAlign: 'center',
-                                border: isActive
-                                    ? '2px solid var(--primary-color)'
-                                    : '1px solid var(--border-color)',
-                                backdropFilter: 'blur(10px)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: '8px',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease',
-                                boxShadow: isActive ? '0 8px 20px rgba(var(--primary-rgb), 0.15)' : 'none'
-                            }}
+                            className={cn('flex cursor-pointer flex-col items-center gap-2 rounded-3xl p-6 text-center backdrop-blur-[10px] transition-all duration-200',
+                                isActive ? 'border-2 border-solid border-[#6A1B9A] bg-[rgba(106,27,154,0.05)] shadow-[0_8px_20px_rgba(106,27,154,0.15)]' : 'border border-solid border-[#E5E7EB] bg-white')}
                         >
-                            <div style={{
-                                color: isActive ? 'white' : 'var(--primary-color)',
-                                background: isActive ? 'var(--primary-color)' : 'rgba(var(--primary-rgb), 0.1)',
-                                padding: '8px',
-                                borderRadius: '12px',
-                                marginBottom: '4px',
-                                transition: 'all 0.2s ease'
-                            }}>
+                            <div className={cn('mb-1 rounded-xl p-2 transition-all duration-200', isActive ? 'bg-[#6A1B9A] text-white' : 'bg-[rgba(106,27,154,0.1)] text-[#6A1B9A]')}>
                                 {stat.icon}
                             </div>
-                            <span style={{
-                                fontSize: '36px',
-                                fontWeight: '900',
-                                display: 'block',
-                                color: isActive ? 'var(--primary-color)' : 'var(--text-main)',
-                                lineHeight: 1
-                            }}>
+                            <span className={cn('block text-[36px] font-black leading-[1]', isActive ? 'text-[#6A1B9A]' : 'text-[#111827]')}>
                                 {stat.count}
                             </span>
-                            <span style={{
-                                color: isActive ? 'var(--primary-color)' : 'var(--text-secondary)',
-                                fontSize: '13px',
-                                fontWeight: '700',
-                                textTransform: 'uppercase',
-                                letterSpacing: '1px'
-                            }}>
+                            <span className={cn('text-[13px] font-bold uppercase tracking-[1px]', isActive ? 'text-[#6A1B9A]' : 'text-[#6B7280]')}>
                                 {stat.label}
                             </span>
                         </motion.div>
@@ -360,36 +156,12 @@ export default function FollowPage() {
             </div>
 
             {/* Tabs - Style Segmented Control */}
-            <div style={{
-                display: 'flex',
-                background: 'var(--secondary-bg)',
-                padding: '6px',
-                borderRadius: '16px',
-                marginBottom: '32px',
-                position: 'relative'
-            }}>
+            <div className="flex bg-[#F3F4F6] p-1.5 rounded-2xl mb-8 relative">
                 {(['followers', 'following'] as TabType[]).map((tab) => (
-                    <button
+                    <button className={cn('z-[1] flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border-none p-3.5 text-[15px] font-bold transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] max-[479px]:p-2.5 max-[479px]:text-[13px]',
+                            activeTab === tab ? 'bg-white text-[#6A1B9A] shadow-[0_4px_12px_rgba(0,0,0,0.08)]' : 'bg-transparent text-[#6B7280]')}
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        style={{
-                            flex: 1,
-                            padding: '14px',
-                            border: 'none',
-                            borderRadius: '12px',
-                            cursor: 'pointer',
-                            fontSize: '15px',
-                            fontWeight: '700',
-                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                            background: activeTab === tab ? 'var(--card-bg)' : 'transparent',
-                            color: activeTab === tab ? 'var(--primary-color)' : 'var(--text-secondary)',
-                            boxShadow: activeTab === tab ? '0 4px 12px rgba(0,0,0,0.08)' : 'none',
-                            zIndex: 1,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px'
-                        }}
                     >
                         {tab === 'following' ? <UserPlus size={16} /> : <UserCheck size={16} />}
                         {tab === 'following' ? t('follow.following') : t('follow.followers')}
@@ -405,110 +177,55 @@ export default function FollowPage() {
                     initial="hidden"
                     animate="visible"
                     exit="hidden"
-                    className="user-list"
+                    className="w-full"
                 >
                     {users.length === 0 && !loading ? (
-                        <motion.div
+                        <motion.div className="text-center py-20 px-10 bg-[#ffffff] rounded-3xl border border-dashed border-[#E5E7EB] text-[#6B7280]"
                             initial={{ opacity: 0, scale: 0.9 }}
                             animate={{ opacity: 1, scale: 1 }}
-                            style={{
-                                textAlign: 'center',
-                                padding: '80px 40px',
-                                background: 'var(--card-bg)',
-                                borderRadius: '24px',
-                                border: '1px dashed var(--border-color)',
-                                color: 'var(--text-secondary)'
-                            }}
                         >
-                            <div style={{
-                                background: 'var(--secondary-bg)',
-                                width: '80px',
-                                height: '80px',
-                                borderRadius: '50%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                margin: '0 auto 24px'
-                            }}>
-                                <UserX size={40} style={{ opacity: 0.5 }} />
+                            <div className="bg-[#F3F4F6] w-20 h-20 rounded-full flex items-center justify-center mt-0 mx-auto mb-6">
+                                <UserX className="opacity-[0.5]" size={40} />
                             </div>
-                            <h3 style={{ fontSize: '20px', fontWeight: '700', color: 'var(--text-main)', marginBottom: '8px' }}>
+                            <h3 className="text-[20px] font-bold text-[#111827] mb-2">
                                 {t('follow.empty')}
                             </h3>
-                            <p style={{ fontSize: '15px', maxWidth: '300px', margin: '0 auto' }}>
+                            <p className="text-[15px] max-w-75 mx-auto my-0">
                                 {activeTab === 'following'
                                     ? t('follow.emptyFollowingDesc')
                                     : t('follow.emptyFollowersDesc')}
                             </p>
                         </motion.div>
                     ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                        <div className="flex flex-col gap-4">
                             {users.map(user => (
                                 <motion.div
                                     key={user.userId}
                                     variants={cardVariants}
+                                    initial="hidden"
+                                    animate="visible"
                                     whileHover={{ scale: 1.01, x: 5 }}
-                                    className="user-card"
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        padding: '20px',
-                                        background: 'var(--card-bg)',
-                                        borderRadius: '20px',
-                                        border: '1px solid var(--border-color)',
-                                        boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-                                    }}
+                                    className="flex min-h-20 flex-wrap items-center rounded-[20px] border border-solid border-[#E5E7EB] bg-white p-5 shadow-[0_2px_8px_rgba(0,0,0,0.04)] transition-all duration-200 max-[479px]:gap-x-2.5 max-[479px]:gap-y-3 max-[479px]:p-3 lg:hover:translate-x-1 lg:hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] motion-reduce:transition-none"
                                 >
-                                    <div style={{ position: 'relative', width: '64px', height: '64px', marginRight: '20px' }}>
-                                        <Image
-                                            src={user.profileImage || "/default-avatar.png"}
-                                            alt={user.firstName}
+                                    <div className="relative mr-5 size-16 shrink-0 max-[479px]:mr-0 max-[479px]:size-12">
+                                        <SmartImage className="rounded-full border-[3px] border-solid border-[#F3F4F6] object-cover shadow-[0_4px_10px_rgba(0,0,0,0.1)]"
+                                            src={user.profileImage}
+                                            alt={[user.firstName, user.lastName].filter(Boolean).join(' ') || 'Photo de profil'}
                                             fill
-                                            style={{
-                                                borderRadius: '50%',
-                                                objectFit: 'cover',
-                                                border: '3px solid var(--secondary-bg)',
-                                                boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
-                                            }}
+                                            sizes="64px"
                                         />
-                                        <div style={{
-                                            position: 'absolute',
-                                            bottom: 0,
-                                            right: 0,
-                                            width: '16px',
-                                            height: '16px',
-                                            background: '#10b981',
-                                            border: '3px solid var(--card-bg)',
-                                            borderRadius: '50%'
-                                        }} />
+                                        <div className="absolute bottom-0 right-0 w-4 h-4 bg-[#10b981] border-[3px] border-solid border-[#ffffff] rounded-full" />
                                     </div>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <h4 style={{
-                                            margin: 0,
-                                            fontSize: '18px',
-                                            fontWeight: '700',
-                                            color: 'var(--text-main)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '8px'
-                                        }}>
+                                    <div className="flex-1 min-w-0">
+                                        <h4 className="m-0 text-[18px] font-bold text-[#111827] flex items-center gap-2">
                                             {user.firstName} {user.lastName}
                                         </h4>
-                                        <p style={{ margin: '4px 0', color: 'var(--text-secondary)', fontSize: '14px', fontWeight: '500' }}>
+                                        <p className="my-1 mx-0 text-[#6B7280] text-[14px] font-medium">
                                             @{user.email?.split('@')[0] || 'user'}
                                         </p>
                                         {user.occupation && (
-                                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
-                                                <span style={{
-                                                    fontSize: '11px',
-                                                    background: 'rgba(var(--primary-rgb), 0.1)',
-                                                    color: 'var(--primary-color)',
-                                                    padding: '4px 10px',
-                                                    borderRadius: '8px',
-                                                    fontWeight: '700',
-                                                    textTransform: 'uppercase',
-                                                    letterSpacing: '0.5px'
-                                                }}>
+                                            <div className="flex gap-1.5 flex-wrap mt-2">
+                                                <span className="text-[11px] bg-[rgba(106,27,154,0.1)] text-[#6A1B9A] py-1 px-2.5 rounded-lg font-bold uppercase tracking-[0.5px]">
                                                     {user.occupation}
                                                 </span>
                                             </div>
@@ -516,40 +233,17 @@ export default function FollowPage() {
                                     </div>
 
                                     {activeTab === 'following' && (
-                                        <motion.button
+                                        <motion.button className="ml-3 flex cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-solid border-[#ef4444] bg-transparent px-4.5 py-2.5 text-[14px] font-bold text-[#ef4444] transition-all duration-200 hover:bg-[#ef4444] hover:text-white max-[479px]:order-last max-[479px]:m-0 max-[479px]:min-h-11 max-[479px]:w-full max-[479px]:flex-1 max-[479px]:justify-center max-[479px]:px-3 max-[479px]:text-[13px]"
                                             whileHover={{ scale: 1.05 }}
                                             whileTap={{ scale: 0.95 }}
                                             onClick={() => handleUnsubscribe(user.userId)}
-                                            style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '8px',
-                                                padding: '10px 18px',
-                                                borderRadius: '12px',
-                                                border: '1.5px solid var(--danger-color, #ef4444)',
-                                                background: 'transparent',
-                                                color: 'var(--danger-color, #ef4444)',
-                                                cursor: 'pointer',
-                                                fontSize: '14px',
-                                                fontWeight: '700',
-                                                transition: 'all 0.2s ease',
-                                                marginLeft: '12px'
-                                            }}
-                                            onMouseEnter={(e) => {
-                                                e.currentTarget.style.background = 'var(--danger-color, #ef4444)';
-                                                e.currentTarget.style.color = '#fff';
-                                            }}
-                                            onMouseLeave={(e) => {
-                                                e.currentTarget.style.background = 'transparent';
-                                                e.currentTarget.style.color = 'var(--danger-color, #ef4444)';
-                                            }}
                                         >
                                             <UserMinus size={16} />
-                                            <span className="button-text">{t('follow.unsubscribe')}</span>
+                                            <span>{t('follow.unsubscribe')}</span>
                                         </motion.button>
                                     )}
 
-                                    <div style={{ marginLeft: '12px', color: 'var(--text-muted)', opacity: 0.3 }}>
+                                    <div className="ml-3 text-[#9CA3AF] opacity-[0.3] max-[479px]:hidden">
                                         <ChevronRight size={20} />
                                     </div>
                                 </motion.div>
@@ -560,53 +254,24 @@ export default function FollowPage() {
             </AnimatePresence>
 
             {loading && (
-                <div style={{
-                    textAlign: 'center',
-                    padding: '40px',
-                    color: 'var(--text-secondary)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '12px'
-                }}>
-                    <Loader2 className="spinner" size={32} style={{ animation: 'spin 1s linear infinite' }} />
-                    <style>{`
-                        @keyframes spin {
-                            from { transform: rotate(0deg); }
-                            to { transform: rotate(360deg); }
-                        }
-                    `}</style>
-                    <span style={{ fontWeight: '600', fontSize: '15px' }}>{t('common.loading')}</span>
+                <div className="text-center p-10 text-[#6B7280] flex flex-col items-center gap-3">
+                    <Loader2 className="animate-spin" size={32} />
+                    <span className="font-semibold text-[15px]">{t('common.loading')}</span>
                 </div>
             )}
 
             {!loading && hasMore && (
-                <motion.div
+                <motion.div className="text-center mt-10"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    style={{ textAlign: 'center', marginTop: '40px' }}
                 >
-                    <motion.button
-                        whileHover={{ scale: 1.02, boxShadow: '0 8px 16px rgba(var(--primary-rgb), 0.25)' }}
+                    <motion.button className="max-[479px]:w-full max-[479px]:justify-center max-[479px]:px-5 max-[479px]:py-3 py-3.5 px-10 bg-[#6A1B9A] text-white border-none rounded-2xl font-bold text-[16px] cursor-pointer inline-flex items-center gap-2.5 shadow-[0_4px_12px_rgba(106,27,154,0.2)]"
+                        whileHover={{ scale: 1.02, boxShadow: '0 8px 16px rgba(106,27,154,0.25)' }}
                         whileTap={{ scale: 0.98 }}
                         onClick={() => {
                             const nextPage = page + 1;
                             setPage(nextPage);
                             loadUsers(nextPage, activeTab);
-                        }}
-                        style={{
-                            padding: '14px 40px',
-                            background: 'var(--primary-color)',
-                            color: 'white',
-                            border: 'none',
-                            borderRadius: '16px',
-                            fontWeight: '700',
-                            fontSize: '16px',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '10px',
-                            boxShadow: '0 4px 12px rgba(var(--primary-rgb), 0.2)'
                         }}
                     >
                         <Search size={18} />

@@ -28,3 +28,7 @@ Thumbs.db
 
 # Tests et Couverture
 /coverage/
+# Fichiers générés
+build.log
+*.tsbuildinfo
+*.tmp

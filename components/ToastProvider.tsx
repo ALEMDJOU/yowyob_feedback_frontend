@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 
 // Types
 type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -46,77 +46,46 @@ export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
     return (
         <ToastContext.Provider value={{ showToast }}>
             {children}
-            <div style={{
-                position: 'fixed',
-                top: '20px',
-                right: '20px',
-                zIndex: 9999,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px'
-            }}>
-                <AnimatePresence>
-                    {toasts.map((toast) => (
-                        <ToastItem key={toast.id} toast={toast} onClose={() => removeToast(toast.id)} />
-                    ))}
-                </AnimatePresence>
+            <div className="fixed right-5 top-5 z-[9999] flex flex-col gap-2.5 max-sm:left-4 max-sm:right-4">
+                {toasts.map((toast) => (
+                    <ToastItem key={toast.id} toast={toast} onClose={() => removeToast(toast.id)} />
+                ))}
             </div>
         </ToastContext.Provider>
     );
 };
 
 const ToastItem = ({ toast, onClose }: { toast: Toast; onClose: () => void }) => {
-    const bgColors = {
-        success: '#10B981', // Green
-        error: '#EF4444',   // Red
-        info: '#3B82F6',    // Blue
-        warning: '#F59E0B'  // Yellow
+    // Couleur de la bordure et de l'icône selon le type de notification
+    const colorClasses = {
+        success: 'border-l-[#10B981] [&>svg:first-child]:text-[#10B981]',
+        error: 'border-l-[#EF4444] [&>svg:first-child]:text-[#EF4444]',
+        info: 'border-l-[#3B82F6] [&>svg:first-child]:text-[#3B82F6]',
+        warning: 'border-l-[#F59E0B] [&>svg:first-child]:text-[#F59E0B]',
     };
 
     const icons = {
-        success: 'fa-check-circle',
-        error: 'fa-exclamation-circle',
-        info: 'fa-info-circle',
-        warning: 'fa-exclamation-triangle'
+        success: CircleCheck,
+        error: CircleAlert,
+        info: Info,
+        warning: TriangleAlert,
     };
+    const Icon = icons[toast.type];
 
     return (
-        <motion.div
-            initial={{ opacity: 0, x: 50, scale: 0.9 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
-            layout
-            style={{
-                background: 'white',
-                color: '#1F2937',
-                padding: '16px 24px',
-                borderRadius: '12px',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                minWidth: '300px',
-                maxWidth: '400px',
-                borderLeft: `6px solid ${bgColors[toast.type]}`,
-                position: 'relative',
-                overflow: 'hidden'
-            }}
+        <div
+            role="status"
+            className={`relative flex min-w-[300px] animate-toast-in max-w-[400px] items-center gap-3 overflow-hidden rounded-xl border-l-[6px] bg-white px-6 py-4 text-gray-800 shadow-[0_10px_30px_rgba(0,0,0,0.15)] max-sm:min-w-0 max-sm:max-w-none ${colorClasses[toast.type]}`}
         >
-            <i className={`fas ${icons[toast.type]}`} style={{ color: bgColors[toast.type], fontSize: '1.5rem' }}></i>
-            <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>{toast.message}</span>
+            <Icon className="size-6 shrink-0" aria-hidden />
+            <span className="text-[0.95rem] font-semibold">{toast.message}</span>
             <button
                 onClick={onClose}
-                style={{
-                    marginLeft: 'auto',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#9CA3AF',
-                    fontSize: '1rem'
-                }}
+                aria-label="Fermer"
+                className="ml-auto cursor-pointer border-none bg-transparent text-base text-gray-400"
             >
-                <i className="fas fa-times"></i>
+                <X className="size-4" aria-hidden />
             </button>
-        </motion.div>
+        </div>
     );
 };

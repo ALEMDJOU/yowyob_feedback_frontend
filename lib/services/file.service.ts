@@ -1,4 +1,3 @@
-import { supabase } from '@/lib/supabase';
 
 export const fileService = {
     /**
@@ -12,6 +11,7 @@ export const fileService = {
         const fileName = `${Date.now()}-${file.name.replace(/\s+/g, '_')}`;
         const filePath = `${folder}/${fileName}`;
 
+        const { supabase } = await import('@/lib/supabase'); // chargé à la demande
         const { error } = await supabase.storage
             .from(bucket)
             .upload(filePath, file);

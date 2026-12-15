@@ -6,22 +6,23 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { userService } from '@/lib/services/user.service';
+import { cn } from '@/lib/ui';
 
 type Props = {
+  /** Mode « mini » sur bureau (icônes seules). */
   isCollapsed: boolean;
+  /** Tiroir ouvert sur mobile. */
+  mobileOpen: boolean;
   toggleSidebar: () => void;
 };
 
-export default function FeedSidebar({ isCollapsed, toggleSidebar }: Props) {
+export default function FeedSidebar({ isCollapsed, mobileOpen, toggleSidebar }: Props) {
   const { t } = useTranslation();
   const pathname = usePathname();
   const router = useRouter();
 
-  // État pour stocker l'URL dynamique du profil
+  // URL dynamique du profil public
   const [profileUrl, setProfileUrl] = useState<string>('/dashboard/account');
-
-  const collapsedWidth = "80px";
-  const expandedWidth = "260px";
 
   const isActive = (path: string) => pathname === path || pathname?.startsWith(path + '/');
 
@@ -29,18 +30,9 @@ export default function FeedSidebar({ isCollapsed, toggleSidebar }: Props) {
     const fetchUserForLink = async () => {
       try {
         const user = await userService.getCurrentUser();
-
-        // CORRECTION ICI :
-        // Le backend (PersonDTO.java) utilise userId (UUID).
-        // Selon votre mapping JSON, cela peut être 'user_id' ou 'userId'.
-        // On utilise 'any' temporairement sur 'user' pour contourner le check TS strict
-        // si le type UserResponseDTO n'est pas encore mis à jour, 
-        // mais l'idéal est de mettre à jour le type dans '../types/api'.
-        const u = user as any;
-
-        // On cherche l'ID dans les champs probables
+        // Le backend renvoie user_id ; on tolère d'autres noms par prudence
+        const u = user as unknown as { user_id?: string; userId?: string; id?: string };
         const identifier = u.user_id || u.userId || u.id;
-
         if (identifier) {
           setProfileUrl(`/dashboard/account/user/${identifier}`);
         }
@@ -48,7 +40,6 @@ export default function FeedSidebar({ isCollapsed, toggleSidebar }: Props) {
         console.error("Impossible de récupérer l'utilisateur pour la sidebar", error);
       }
     };
-
     fetchUserForLink();
   }, []);
 
@@ -58,47 +49,54 @@ export default function FeedSidebar({ isCollapsed, toggleSidebar }: Props) {
     router.push('/');
   };
 
+  // En mode mini (bureau uniquement), on masque les libellés et on centre les icônes
+  const mini = isCollapsed ? 'md:hidden' : '';
+  const linkClass = cn(
+    'flex items-center rounded-lg px-[15px] py-3 text-snow no-underline transition-colors duration-300 hover:bg-shade',
+    isCollapsed && 'md:justify-center',
+  );
+
+  const items = [
+    { href: '/dashboard/feed', icon: 'fas fa-globe-americas', label: t('sidebar.feed') },
+    { href: '/dashboard/follow', icon: 'fas fa-bell', label: t('sidebar.subscriptions') },
+    { href: '/dashboard/project', icon: 'fas fa-folder-open', label: t('sidebar.projects') },
+    { href: '/dashboard/yowplace', icon: 'fas fa-store', label: t('sidebar.yowplace') },
+    { href: profileUrl, icon: 'fas fa-user-circle', label: t('sidebar.account') },
+  ];
+
   return (
     <aside
-      className={`sidebar ${isCollapsed ? 'collapsed-mini' : ''}`}
-      style={{
-        width: isCollapsed ? collapsedWidth : expandedWidth,
-        minWidth: isCollapsed ? collapsedWidth : expandedWidth,
-        transform: 'translateX(0)',
-        padding: isCollapsed ? '20px 0' : '20px',
-        transition: 'width 0.3s ease, padding 0.3s ease'
-      }}
+      className={cn(
+        'fixed left-0 top-0 z-[1000] flex h-dvh w-[260px] flex-col overflow-y-auto bg-night p-5 text-snow shadow-[2px_0_10px_rgba(0,0,0,0.4)] no-scrollbar',
+        'transition-[width,padding,transform] duration-300 ease-[ease]',
+        // Mobile : tiroir qui glisse depuis la gauche
+        mobileOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
+        // Bureau : largeur normale ou mode mini
+        isCollapsed && 'md:w-20 md:px-0',
+      )}
     >
-      <div className="sidebar-header" style={{
-        display: 'flex',
-        flexDirection: isCollapsed ? 'column' : 'row',
-        alignItems: 'center',
-        justifyContent: isCollapsed ? 'center' : 'space-between',
-        marginBottom: '30px',
-        gap: isCollapsed ? '15px' : '0'
-      }}>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Image src="/images/logo.jpg" alt="Logo" width={35} height={35} style={{ minWidth: '35px' }} />
-          {!isCollapsed && (
-            <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="app-name">
-              {t('sidebar.appName')}
-            </motion.span>
-          )}
+      <div
+        className={cn(
+          'mb-[30px] flex items-center justify-between border-b border-solid border-white/10 pb-5',
+          isCollapsed && 'md:flex-col md:justify-center md:gap-[15px]',
+        )}
+      >
+        <div className="flex items-center gap-2.5">
+          <Image src="/images/logo.jpg" alt="Logo" width={35} height={35} className="min-w-[35px]" />
+          <motion.span
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className={cn('text-2xl font-black text-[whitesmoke]', mini)}
+          >
+            {t('sidebar.appName')}
+          </motion.span>
         </div>
 
         <motion.button
           onClick={toggleSidebar}
           whileTap={{ scale: 0.9 }}
-          style={{
-            background: 'linear-gradient(135deg, #FFFFFF 0%, #F5F5F5 50%, #E1BEE7 100%)',
-            border: '1px solid #D1C4E9',
-            cursor: 'pointer',
-            padding: '8px',
-            borderRadius: '8px',
-            display: 'flex',
-            color: '#6A1B9A'
-          }}
+          aria-label="Replier le menu"
+          className="flex cursor-pointer rounded-lg border border-solid border-[#D1C4E9] bg-linear-135 from-white via-[#F5F5F5] to-[#E1BEE7] p-2 text-brand"
         >
           <motion.svg
             animate={{ rotate: isCollapsed ? 180 : 0 }}
@@ -110,46 +108,32 @@ export default function FeedSidebar({ isCollapsed, toggleSidebar }: Props) {
         </motion.button>
       </div>
 
-      <nav className="main-nav" style={{ width: '100%' }}>
-        <ul style={{ listStyle: 'none', padding: 0 }}>
-          {[
-            { href: '/dashboard/feed', icon: 'fas fa-globe-americas', label: t('sidebar.feed') },
-            { href: '/dashboard/follow', icon: 'fas fa-bell', label: t('sidebar.subscriptions') },
-            { href: '/dashboard/project', icon: 'fas fa-folder-open', label: t('sidebar.projects') },
-            { href: profileUrl, icon: 'fas fa-user-circle', label: t('sidebar.account') },
-          ].map((item) => (
-            <li key={item.href} className={isActive(item.href) ? 'active' : ''} style={{ width: '100%' }}>
-              <Link href={item.href} style={{
-                display: 'flex',
-                justifyContent: isCollapsed ? 'center' : 'flex-start',
-                padding: '12px 15px'
-              }}>
-                <i className={`${item.icon} icon`} style={{ margin: 0, fontSize: '1.2rem' }} />
-                {!isCollapsed && <span style={{ marginLeft: '15px' }}>{item.label}</span>}
+      <nav className="w-full">
+        <ul className="list-none p-0">
+          {items.map((item) => (
+            <li key={item.href} className="mb-2.5 w-full">
+              <Link
+                href={item.href}
+                className={cn(linkClass, isActive(item.href) && 'bg-linear-90 from-accent to-brand font-medium')}
+              >
+                <i className={cn(item.icon, 'm-0 text-[1.2rem]')} />
+                <span className={cn('ml-[15px]', mini)}>{item.label}</span>
               </Link>
             </li>
           ))}
 
-          <li style={{ marginTop: '20px' }}>
+          <li className="mb-2.5 mt-5">
             <a
               href="#"
               onClick={handleLogout}
-              className="logout-link"
-              style={{
-                display: 'flex',
-                justifyContent: isCollapsed ? 'center' : 'flex-start',
-                padding: '12px 15px',
-                textDecoration: 'none',
-                color: '#ff5252',
-                cursor: 'pointer'
-              }}
+              className={cn(linkClass, 'cursor-pointer text-[#ff5252]!')}
             >
-              <i className="fas fa-sign-out-alt icon" style={{ margin: 0, fontSize: '1.2rem', color: '#ff5252' }} />
-              {!isCollapsed && <span style={{ marginLeft: '15px', fontWeight: 'bold' }}>{t('sidebar.logout')}</span>}
+              <i className="fas fa-sign-out-alt m-0 text-[1.2rem] text-[#ff5252]" />
+              <span className={cn('ml-[15px] font-bold', mini)}>{t('sidebar.logout')}</span>
             </a>
           </li>
         </ul>
       </nav>
-    </aside >
+    </aside>
   );
 }
